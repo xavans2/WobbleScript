@@ -1,0 +1,22 @@
+namespace Main
+{
+    class Program
+    {
+        void Main()
+        {
+            int health = 100;
+            float speed = 5.5;
+            bool alive = true;
+            string name = "WobbleScript";
+
+            // Test comment
+
+            if (alive)
+            {
+                health += 10;
+            }
+
+            print(name);
+        }
+    }
+}
