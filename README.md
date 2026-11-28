@@ -10,19 +10,22 @@ means year 2026, major version 0, minor release 1.
 
 ## SDK downloads
 
-The SDK bundles below are local build artifacts in [`dist/`](dist/). They are
-not hosted on GitHub yet, so the links work in this checkout and will become
-public download links only after the files are uploaded to a release.
+The SDKs for version `26.0.2` were built by [GitHub Actions](https://github.com/xavans2/WobbleScript/actions/runs/46196366957).
+Download each platform package from its workflow artifact. GitHub retains these
+artifacts for 90 days.
 
-| Platform                    | ZIP                                                        | TAR.GZ                                                        |
-| --------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------- |
-| macOS Intel (x64)           | [Download](dist/WobbleScript-SDK-26.0.2-Darwin-x86_64.zip) | [Download](dist/WobbleScript-SDK-26.0.2-Darwin-x86_64.tar.gz) |
-| macOS Apple Silicon (ARM64) | [Download](dist/WobbleScript-SDK-26.0.2-Darwin-arm64.zip)  | [Download](dist/WobbleScript-SDK-26.0.2-Darwin-arm64.tar.gz)  |
+| Platform                    | Package | GitHub Actions artifact |
+| --------------------------- | ------- | ----------------------- |
+| Windows x64                 | ZIP     | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46196366957/artifacts/15283892273) |
+| Windows ARM64               | ZIP     | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46196366957/artifacts/15283379501) |
+| macOS Intel (x64)           | ZIP, TAR.GZ | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46196366957/artifacts/15284280865) |
+| macOS Apple Silicon (ARM64) | ZIP, TAR.GZ | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46196366957/artifacts/15284320276) |
+| Linux x64                   | TAR.GZ  | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46196366957/artifacts/15283542684) |
+| Linux ARM64                 | TAR.GZ  | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46196366957/artifacts/15284175969) |
 
-Verify these files with the [SHA-256 checksums](dist/SHA256SUMS.txt). Windows
-and Linux SDK packages are configured to build in [GitHub Actions](.github/workflows/ci.yml),
-but do not exist as local downloads yet. See the [SDK quick start](Documentation/QUICKSTART.md)
-for installation and the current platform/runtime limitations.
+Each artifact includes its SDK archive and SHA-256 checksum. See the
+[SDK quick start](Documentation/QUICKSTART.md) for installation and current
+platform/runtime limitations.
 
 ## VS Code extension
 
