@@ -2,7 +2,7 @@
 
 ## Install and check the SDK
 
-Download the archive for your operating system from the repository's Releases page and unpack it. Packages built from this source tree are unsigned and have not been notarized.
+Download the matching package from the [SDK artifacts table in the main README](../README.md#download-the-sdk) and unpack it. This version is available as a GitHub Actions artifact rather than a permanent GitHub Release; artifacts expire after 90 days. Packages built from this source tree are unsigned and have not been notarized.
 
 - **Windows:** Unzip to a user-writable folder such as `%LOCALAPPDATA%\\WobbleScript-SDK`, then add its `bin` folder to your user PATH. The `.cmd` wrappers work in Command Prompt and PowerShell. No installer or automatic PATH changes are included.
 - **macOS:** Unzip to a user-writable folder. Add `export PATH="/path/to/WobbleScript-SDK/bin:$PATH"` to `~/.zshrc` (or the shell startup file you use), then reopen the terminal. Builds are not signed or notarized; the archive does not bypass Gatekeeper.
