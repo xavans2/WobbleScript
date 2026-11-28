@@ -16,7 +16,8 @@ namespace Main
                 health += 10;
             }
 
-            print(name + " is " + health + " health.");
+            print(name);
+            print("Health", health);
         }
     }
 }
