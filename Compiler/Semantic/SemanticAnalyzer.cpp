@@ -53,7 +53,23 @@ SemanticResult SemanticAnalyzer::analyze(const Program& program)
     reset();
     globalScope_ = std::make_unique<Scope>(ScopeKind::Global, "global");
     currentScope_ = globalScope_.get();
+    mmImported_=containsMmImport(program.declarations);
+    std::unordered_set<std::string> imported;
+    const auto validateImports=[&](const auto& self,const std::vector<std::unique_ptr<Declaration>>& declarations)->void
+    {
+        for(const auto& declaration:declarations)if(declaration)
+        {
+            if(const auto* usingDecl=dynamic_cast<const UsingDeclaration*>(declaration.get()))
+            {
+                if(usingDecl->name!="Mm")report("SEM7001","Unknown namespace import '"+usingDecl->name+"'.",usingDecl->location);
+                else if(!imported.insert(usingDecl->name).second)report("SEM7002","Duplicate namespace import 'Mm'.",usingDecl->location);
+            }
+            if(const auto* space=dynamic_cast<const NamespaceDeclaration*>(declaration.get()))self(self,space->declarations);
+        }
+    };
+    validateImports(validateImports,program.declarations);
     registerBuiltins();
+    if(mmImported_)registerMmBuiltins();
     registerDeclarations(program.declarations, *globalScope_);
     analyzeDeclarations(program.declarations, *globalScope_);
     currentScope_ = nullptr;
@@ -66,6 +82,7 @@ void SemanticAnalyzer::reset()
     currentScope_ = nullptr;
     currentClassScope_ = nullptr;
     currentFunction_ = nullptr;
+    mmImported_ = false;
     loopDepth_ = 0;
     errors_.clear();
     reportedErrors_.clear();
@@ -73,6 +90,16 @@ void SemanticAnalyzer::reset()
     classScopes_.clear();
     functionSymbols_.clear();
     variableSymbols_.clear();
+}
+
+bool SemanticAnalyzer::containsMmImport(const std::vector<std::unique_ptr<Declaration>>& declarations)const
+{
+    for(const auto& declaration:declarations)if(declaration)
+    {
+        if(const auto* usingDecl=dynamic_cast<const UsingDeclaration*>(declaration.get());usingDecl&&usingDecl->name=="Mm")return true;
+        if(const auto* space=dynamic_cast<const NamespaceDeclaration*>(declaration.get());space&&containsMmImport(space->declarations))return true;
+    }
+    return false;
 }
 
 void SemanticAnalyzer::registerBuiltins()
@@ -96,6 +123,16 @@ void SemanticAnalyzer::registerBuiltins()
     defineBuiltin("toInt", "int", {{"value", "string", {"<builtin>", 1, 1}}});
     defineBuiltin("toFloat", "float", {{"value", "string", {"<builtin>", 1, 1}}});
     defineBuiltin("toString", "string", {{"value", "any", {"<builtin>", 1, 1}}});
+}
+
+void SemanticAnalyzer::registerMmBuiltins()
+{
+    Scope* scope=globalScope_->createChild(ScopeKind::Namespace,"Mm");
+    Symbol ns;ns.name="Mm";ns.kind=SymbolKind::Namespace;ns.dataType="Mm";ns.location={"<builtin>",1,1};ns.associatedScope=scope;
+    static_cast<void>(globalScope_->define(std::move(ns)));
+    const auto define=[&](const std::string& name,const std::string& result)
+    {Symbol symbol;symbol.name=name;symbol.kind=SymbolKind::Function;symbol.returnType=result;symbol.location={"<builtin>",1,1};static_cast<void>(scope->define(std::move(symbol)));};
+    define("collect","void");define("getAllocatedBytes","int");define("getObjectCount","int");define("getCollectionCount","int");
 }
 
 void SemanticAnalyzer::registerDeclarations(
@@ -268,7 +305,11 @@ void SemanticAnalyzer::analyzeDeclarations(
 
 void SemanticAnalyzer::analyzeDeclaration(const Declaration& declaration)
 {
-    if (const auto* nameSpace = dynamic_cast<const NamespaceDeclaration*>(&declaration))
+    if (const auto* usingDecl=dynamic_cast<const UsingDeclaration*>(&declaration))
+    {
+        analyzeUsing(*usingDecl);
+    }
+    else if (const auto* nameSpace = dynamic_cast<const NamespaceDeclaration*>(&declaration))
     {
         analyzeNamespace(*nameSpace);
     }
@@ -284,6 +325,11 @@ void SemanticAnalyzer::analyzeDeclaration(const Declaration& declaration)
     {
         analyzeVariable(*variable);
     }
+}
+
+void SemanticAnalyzer::analyzeUsing(const UsingDeclaration& declaration)
+{
+    if(declaration.name!="Mm")report("SEM7001","Unknown namespace import '"+declaration.name+"'.",declaration.location);
 }
 
 void SemanticAnalyzer::analyzeNamespace(const NamespaceDeclaration& declaration)
@@ -470,7 +516,11 @@ void SemanticAnalyzer::checkInitializer(const VariableDeclaration& declaration,
         report("SEM2002", "A function cannot be used as a value.", declaration.initializer->location);
         return;
     }
-    if (value.type != UnknownType && !TypeSystem::canAssign(type, value.type))
+    bool assignable=TypeSystem::canAssign(type,value.type);
+    if(!assignable&&TypeSystem::isPointer(type))
+        if(const auto* creation=dynamic_cast<const NewExpression*>(declaration.initializer.get()))
+            assignable=creation->typeName==TypeSystem::pointerElementType(type)&&!creation->pointerAllocation;
+    if (value.type != UnknownType && !assignable)
     {
         report("SEM2001", "Cannot assign " + value.type + " to " + type + ".",
                declaration.initializer->location);
@@ -507,6 +557,16 @@ bool SemanticAnalyzer::analyzeStatement(const Statement& statement)
     if (const auto* variable = dynamic_cast<const VariableDeclaration*>(&statement))
     {
         analyzeVariable(*variable);
+        return false;
+    }
+    if(const auto* deletion=dynamic_cast<const DeleteStatement*>(&statement))
+    {
+        if(deletion->target)
+        {
+            const auto value=analyzeExpression(*deletion->target);
+            if(!TypeSystem::isPointer(value.type))report("SEM7003","delete requires a pointer value.",deletion->location);
+            if(value.symbol&&value.symbol->isConstant)report("SEM2003","Cannot delete a constant pointer.",deletion->location);
+        }
         return false;
     }
     if (const auto* expression = dynamic_cast<const ExpressionStatement*>(&statement))
@@ -728,6 +788,16 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeMemberAccess(
         return ExpressionInfo{"int", nullptr, nullptr, false};
     }
 
+    std::string objectType=object.type;
+    if(expression.throughPointer)
+    {
+        if(!TypeSystem::isPointer(object.type))
+        {report("SEM7004","'->' requires a pointer to an object.",expression.location);return {};}
+        objectType=TypeSystem::pointerElementType(object.type);
+    }
+    else if(TypeSystem::isPointer(object.type))
+    {report("SEM7004","Use '->' to access members through a pointer.",expression.location);return {};}
+
     Scope* memberScope = nullptr;
     if (object.namespaceScope != nullptr)
     {
@@ -739,7 +809,7 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeMemberAccess(
     }
     else
     {
-        Symbol* classSymbol = lookupClassSymbol(object.type);
+        Symbol* classSymbol = lookupClassSymbol(objectType);
         if (classSymbol != nullptr)
         {
             memberScope = classSymbol->associatedScope;
@@ -794,13 +864,13 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeArrayAccess(
     {
         return {};
     }
-    if (!TypeSystem::isArray(array.type))
+    if (!TypeSystem::isArray(array.type)&&!TypeSystem::isPointer(array.type))
     {
         report("SEM6001", "Cannot index a value of type '" + array.type + "'.",
                expression.location);
         return {};
     }
-    return ExpressionInfo{TypeSystem::elementType(array.type), array.symbol, nullptr, true};
+    return ExpressionInfo{TypeSystem::isArray(array.type)?TypeSystem::elementType(array.type):TypeSystem::pointerElementType(array.type), array.symbol, nullptr, true};
 }
 
 SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeCall(
@@ -857,6 +927,20 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeCall(
 
 SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeNew(const NewExpression& expression)
 {
+    if(expression.arraySize)
+    {
+        const auto size=analyzeExpression(*expression.arraySize);
+        if(size.type!="int"&&size.type!=UnknownType)report("SEM7005","Pointer array size must be int.",expression.arraySize->location);
+    }
+    if(expression.pointerAllocation)
+    {
+        std::string element=expression.typeName;
+        while(TypeSystem::isPointer(element))element=TypeSystem::pointerElementType(element);
+        if(!TypeSystem::isBuiltin(element,false)&&lookupClassSymbol(element)==nullptr)
+        {report("SEM1003","Undefined pointer allocation type '"+element+"'.",expression.location);return {};}
+        for(const auto& argument:expression.arguments)if(argument)static_cast<void>(analyzeExpression(*argument));
+        return ExpressionInfo{element+"*",nullptr,nullptr,false};
+    }
     Symbol* classSymbol = lookupClassSymbol(expression.typeName);
     for (const auto& argument : expression.arguments)
     {
@@ -1026,6 +1110,12 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeUnary(
         }
         return {"bool", nullptr, nullptr, false};
     }
+    if(expression.op=="*")
+    {
+        if(!TypeSystem::isPointer(operand.type))
+        {report("SEM7006","Cannot dereference non-pointer type '"+operand.type+"'.",expression.location);return {};}
+        return ExpressionInfo{TypeSystem::pointerElementType(operand.type),operand.symbol,nullptr,true};
+    }
     if (expression.op == "++" || expression.op == "--")
     {
         if (!operand.isLValue)
@@ -1090,7 +1180,8 @@ Symbol* SemanticAnalyzer::lookupClassSymbol(const std::string& type) const
     {
         return nullptr;
     }
-    const std::string base = TypeSystem::isArray(type) ? TypeSystem::elementType(type) : type;
+    std::string base=TypeSystem::isArray(type)?TypeSystem::elementType(type):type;
+    while(TypeSystem::isPointer(base))base=TypeSystem::pointerElementType(base);
     Symbol* symbol = currentScope_->lookup(base);
     return symbol != nullptr && symbol->kind == SymbolKind::Class ? symbol : nullptr;
 }
@@ -1102,7 +1193,8 @@ bool SemanticAnalyzer::isValidType(const std::string& type, const bool allowVoid
     {
         return true;
     }
-    if (type == "void" || TypeSystem::elementType(type) == "void")
+    std::string base=type;while(TypeSystem::isPointer(base))base=TypeSystem::pointerElementType(base);
+    if (base == "void" || TypeSystem::elementType(type) == "void")
     {
         report("SEM2003", "'void' is not a valid value type.", location);
         return false;
