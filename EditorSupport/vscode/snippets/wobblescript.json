@@ -1,0 +1,13 @@
+{
+  "Main program": {"prefix":"main","body":["namespace Main","{","    class Program","    {","        void Main()","        {","            $0","        }","    }","}"],"description":"Create a WobbleScript entry-point program"},
+  "Print value": {"prefix":"print","body":"print(${1:value});$0","description":"Print a value"},
+  "If statement": {"prefix":"if","body":["if (${1:condition})","{","    $0","}"],"description":"Conditional block"},
+  "If else statement": {"prefix":"ifelse","body":["if (${1:condition})","{","    $2","}","else","{","    $0","}"],"description":"Conditional with an else block"},
+  "While loop": {"prefix":"while","body":["while (${1:condition})","{","    $0","}"],"description":"While loop"},
+  "Function declaration": {"prefix":"func","body":["${1:void} ${2:FunctionName}(${3})","{","    $0","}"],"description":"Function declaration"},
+  "Namespace": {"prefix":"namespace","body":["namespace ${1:Name}","{","    $0","}"],"description":"Namespace declaration"},
+  "Class": {"prefix":"class","body":["class ${1:Name}","{","    $0","}"],"description":"Class declaration"},
+  "Using namespace": {"prefix":"using","body":"using ${1:InputManager};$0","description":"Import a built-in or project namespace"},
+  "Import module": {"prefix":"import","body":"import ${1:Module};$0","description":"Import a project module"},
+  "Wm window loop": {"prefix":"wm","body":["using Wm;","","namespace Main","{","    class Program","    {","        void Main()","        {","            if (Wm.isAvailable)","            {","                Wm.Open(${1:1280}, ${2:720}).Mode<Windowed>();","                while (Wm.isOpen)","                {","                    Wm.Present();","                    Wm.Delay(16);","                    $0","                }","            }","        }","    }","}"],"description":"Open and draw to a Wm window (SDL2-enabled SDK required)"}
+}

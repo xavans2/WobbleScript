@@ -15,11 +15,12 @@ cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++
 cmake --build build
 ```
 
-To enable physical keyboard, mouse, and gamepad input, install SDL2 first
-(`brew install sdl2` on macOS). CMake detects it automatically; without SDL2,
-the input API is available for embedded hosts and tests but has no physical
-device backend. `Wm` window hosting also requires SDL2; the planned console
-window backend is not part of this release.
+The runtime's Hardware Device Interface (HDI) is the shared host boundary for
+`Wm` windows and `InputManager` events. Its current native backend uses SDL2;
+install SDL2 (`brew install sdl2` on macOS) to enable physical keyboard, mouse,
+gamepad, and window support. Without SDL2, WobbleScript still builds, but the
+native HDI is unavailable. The compute-only GPU RHI remains separate from
+window hosting; the HDI can later expose native surfaces to a rendering RHI.
 
 Parse the example and print its AST:
 
@@ -47,15 +48,74 @@ Compile through lexing, parsing, semantic analysis, and bytecode generation:
 ./build/Compiler/WobbleScript disassemble hello.wbc
 ./build/Compiler/WobbleScript run hello.wbc
 ./build/Compiler/WobbleScript run Examples/hello.wbs
+./build/Compiler/WobbleScript debug Examples/Debugger/main.wbs
+./build/Compiler/WobbleScript compile Examples/hello.wbs -O2 --verbose-opt
+./build/Compiler/WobbleScript build Examples/MultiFileProject/ --release
 ```
+
+Compilation defaults to O0. `build --debug` also defaults to O0 and retains
+debug metadata; `build --release` defaults to O2. Select `-O0` through `-O3`
+explicitly to override the level. Optimizer passes, validation, statistics,
+and benchmark results are documented in
+[`Compiler/Optimizer/README.md`](Compiler/Optimizer/README.md).
 
 The runnable examples are in `Examples/`, including `manual_memory.wbs`,
 `automatic_memory.wbs`, and `mixed_memory.wbs` for both memory modes.
+
+## Modules and multi-file projects
+
+Import a module or one of its public symbols with `import`; `as` assigns an
+alias. `using` imports a namespace's declarations into the current scope.
+Imports resolve relative to the importing file first, then under each configured
+source directory, so commands do not depend on the shell's current directory.
+For example:
+
+```wbs
+import Player;
+import MathUtils as Utils;
+import Player.Character as Character;
+using Game.UI;
+```
+
+Create `project.wbsproj` at the project root. The supported fields are `name`
+and `entry` (required strings), `version`, `sourceDirectories` (array of paths
+relative to the project root), `output` (relative WBC output path), `compiler`
+(scalar string/number/boolean settings retained as project metadata), and
+`dependencies` (module paths resolved under the same source directories).
+Unknown JSON fields are ignored. The example project demonstrates the format:
+
+```bash
+./build/Compiler/WobbleScript build Examples/MultiFileProject/ --debug
+./build/Compiler/WobbleScript run Examples/MultiFileProject/project.wbsproj
+```
+
+`build` discovers `.wbs` files in configured source directories and compiles
+them into a single bytecode program. `compile Main.wbs` resolves only the entry
+file and its import/using dependency closure. Module dependencies are stored in
+the merged AST and cycle diagnostics include the import location. Parsed
+modules are de-duplicated within a build, and file size plus modification time
+are checked before reusing a parsed AST; each CLI compilation starts with a
+fresh cache.
+
+Visibility uses `public` and `private`; omitted access keeps the language's
+existing default. Private top-level imported members are rejected across source
+files. Built-in namespaces (`Core`, `Math`, `Mm`, `Wm`, `UI`, `InputManager`,
+`Input`, and `String`) are handled without `.wbs` files and continue to use the
+standard-library registry and VM implementations.
+
+Project `compiler` settings are parsed and retained for tooling, but this
+release does not change code generation based on those settings. Dependencies
+are source module paths, not remote package downloads. The compiler currently
+reports duplicate module names and dependency cycles; unused import/dependency
+warnings and cross-project package management are not implemented.
 
 The language's standard-library declarations and built-in types are cataloged
 in [`Library/StandardLibrary.cpp`](Library/StandardLibrary.cpp). The semantic
 analyzer and bytecode generator both use this catalog; runtime-backed entries
 are implemented by the VM and the platform runtime.
+
+The interactive debugger's commands, public API, expression subset, bytecode
+metadata, and limitations are documented in [`VM/Debugger/README.md`](VM/Debugger/README.md).
 
 ### GPU compute from C++
 
@@ -152,3 +212,10 @@ Editor support for `.wbs` syntax highlighting is in
 VS Code or Cursor and press **F5** with the **Run WobbleScript syntax
 highlighting** launch configuration selected to try it in an Extension
 Development Host.
+# SDK and editor tooling
+
+WobbleScript uses CMake presets for native release/debug builds and CPack to create SDK archives. Start with [the quick-start guide](Documentation/QUICKSTART.md), review [supported platform configurations](Documentation/PLATFORMS.md), and see [local packaging/release steps](Documentation/RELEASES.md). `wobble doctor` reports the built CLI/runtime version and optional window backend.
+
+The VS Code extension source is in `EditorSupport/vscode`; its installable VSIX is built separately with `npm install`, `npm run compile`, and `npm run package` in that folder. The extension id is `wobblelabs.wobblescript`.
+
+Current limits: the CLI and VM are one executable; WBC applications still need a compatible WVM; DAP integration and `wobble format` are not implemented; Windows/macOS/Linux release archives must be built on their respective CI runners; and no project license, code signing, or notarization has been selected.

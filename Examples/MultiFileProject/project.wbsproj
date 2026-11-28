@@ -1,0 +1,12 @@
+{
+  "name": "MultiFileProject",
+  "version": "1.0.0",
+  "entry": "Main.wbs",
+  "sourceDirectories": ["."],
+  "output": "Build/MultiFileProject.wbc",
+  "compiler": {
+    "languageStandard": "c++20",
+    "warnings": true
+  },
+  "dependencies": []
+}

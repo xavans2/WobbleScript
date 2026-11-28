@@ -1,4 +1,4 @@
-# WBC version 1
+# WBC versions 1 and 2
 
 WBC is a portable byte stream. Every integer is serialized explicitly in little-endian order; no native C++ structure is written directly. `Compiler/Bytecode/Opcode.hpp` is the opcode registry and `opcodeStackEffect()` records each VM instruction's stack effect.
 
@@ -7,7 +7,7 @@ WBC is a portable byte stream. Every integer is serialized explicitly in little-
 | Field | Encoding |
 | --- | --- |
 | Magic | 4 bytes: `WBC\0` |
-| Version | `u16`, currently 1 |
+| Version | `u16`, currently 2; readers also accept v1 |
 | Flags | `u16`; bit 0 enables `Mm`, all other bits are reserved |
 | String table | `u32` count, then `u32` byte length and UTF-8 bytes per string |
 | Constants | `u32` count, then tag and tag-specific payload |
@@ -16,10 +16,22 @@ WBC is a portable byte stream. Every integer is serialized explicitly in little-
 | Functions | `u32` count; fixed metadata, flags, then parameter name/type string IDs |
 | Entry | `u32` function id, or `0xffffffff` for no entry |
 | Instructions | `u32` count; opcode `u8`, operand count `u8`, signed `i64` operands, line/column/source-string-id `u32` |
+| Debug section (v2) | `u8` enabled flag; if enabled, module records, global declaration locations, then per-function locations and variable/scope records |
 
 Constant tags are 1 integer (`i64`), 2 IEEE-754 binary32, 3 IEEE-754 binary64, 4 boolean (`u8` 0/1), 5 string-table ID, 6 null (no payload), and 7 character-string ID. Float bit patterns are serialized as little-endian integers. Instruction jumps target instruction indexes, not byte addresses. Source locations are retained per instruction.
 
 Function metadata stores id, name/qualified-name/namespace/class/return-type string IDs, starting instruction index, instruction count, explicit parameter count, local slot count, and flags (`native`, `has receiver`, `variadic`). Native functions have no instruction range.
+
+WBC v2 appends its debug section after the instruction table. It records module
+name/namespace/source IDs; each global's source ID and declaration line/column;
+and each function's source ID and declaration line/column. Function variable
+records include name/type string IDs, local slot, inclusive start and exclusive
+end instruction indexes for visibility, declaration source location, lexical
+scope ID, and parameter/receiver flags. The `0xffffffff` source ID means that a
+native item has no source location. A debug-disabled v2 file stores a zero flag
+and omits these records. WBC v1 remains readable but has no local variable
+metadata. Instruction source locations remain in both versions for runtime
+diagnostics.
 
 ## Stack and call convention
 

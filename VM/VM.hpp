@@ -6,6 +6,7 @@
 #include "Memory/MemoryManager.hpp"
 #include "../Runtime/Input/InputManager.hpp"
 #include "../Compiler/Bytecode/Bytecode.hpp"
+#include "Debugger/Debugger.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -33,6 +34,12 @@ public:
     VirtualMachine(Bytecode bytecode,std::istream& input,std::ostream& output,VMOptions options = {});
     [[nodiscard]] RuntimeValue run();
     [[nodiscard]] const MemoryStatistics& memoryStatistics() const noexcept { return memory_.statistics(); }
+    void attachDebugger(DebuggerController* debugger);
+    [[nodiscard]] DebugSnapshot debugSnapshot(std::string runtimeError = {}) const;
+    [[nodiscard]] RuntimeValue evaluateDebugExpression(const std::string& expression,
+                                                       std::size_t frameIndex = 0) const;
+    [[nodiscard]] std::string formatDebugValue(const RuntimeValue& value) const;
+    [[nodiscard]] const Bytecode& bytecode() const noexcept { return bytecode_; }
 
 private:
     struct Object { std::uint32_t classId=0; std::vector<RuntimeValue> fields; };
@@ -60,6 +67,8 @@ private:
     void invokeNative(const FunctionMetadata& function,std::vector<RuntimeValue> arguments,
                       const SourceLocation& loc);
     void pollInputEvents(const SourceLocation& loc);
+    void pumpInputEvents(const SourceLocation& loc);
+    void dispatchInputEvents(const SourceLocation& loc);
     [[nodiscard]] std::string stringify(const RuntimeValue& value,const SourceLocation& loc) const;
     [[nodiscard]] long double number(const RuntimeValue& value,const SourceLocation& loc) const;
     [[nodiscard]] bool equal(const RuntimeValue& left,const RuntimeValue& right,const SourceLocation& loc) const;
@@ -90,5 +99,8 @@ private:
     bool halted_=false;
     RuntimeValue result_;
     SourceLocation lastLocation_;
+    DebuggerController* debugger_ = nullptr;
+    DebugExecutionPoint lastDebugPoint_;
+    bool debuggerStop_ = false;
 };
 }

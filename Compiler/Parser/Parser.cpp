@@ -138,6 +138,7 @@ bool Parser::isTypedDeclarationStart() const noexcept
     }
 
     std::size_t index=currentIndex_+1;
+    while(index+1<tokens_.size()&&tokens_[index].type==TokenType::Dot&&tokens_[index+1].type==TokenType::Identifier)index+=2;
     if(index<tokens_.size()&&tokens_[index].type==TokenType::LeftBracket&&index+1<tokens_.size()&&tokens_[index+1].type==TokenType::RightBracket)index+=2;
     while(index<tokens_.size()&&tokens_[index].type==TokenType::Multiply)++index;
     return index<tokens_.size()&&tokens_[index].type==TokenType::Identifier;
@@ -145,7 +146,7 @@ bool Parser::isTypedDeclarationStart() const noexcept
 
 bool Parser::isDeclarationStart() const noexcept
 {
-    return current().type == TokenType::Using || current().type == TokenType::Namespace || current().type == TokenType::Class ||
+    return current().type == TokenType::Using || current().type == TokenType::Import || current().type == TokenType::Namespace || current().type == TokenType::Class ||
            current().type == TokenType::Func || current().type == TokenType::Const ||
            isTypedDeclarationStart();
 }
@@ -227,14 +228,18 @@ void Parser::synchronize(const bool stopAtRightBrace)
 
 std::unique_ptr<Declaration> Parser::parseDeclaration(const AccessModifier access)
 {
+    AccessModifier declarationAccess=access;
+    if(match(TokenType::Public))declarationAccess=AccessModifier::Public;
+    else if(match(TokenType::Private))declarationAccess=AccessModifier::Private;
     if (match(TokenType::Using)) return parseUsing();
+    if (match(TokenType::Import)) return parseImport();
     if (match(TokenType::Namespace))
     {
         return parseNamespace();
     }
     if (match(TokenType::Class))
     {
-        return parseClass();
+        return parseClass(declarationAccess);
     }
 
     const bool isConstant = match(TokenType::Const);
@@ -251,7 +256,7 @@ std::unique_ptr<Declaration> Parser::parseDeclaration(const AccessModifier acces
         {
             throw error(name, "A function cannot be declared with 'const'.");
         }
-        return parseFunction(std::move(returnType), name, access);
+        return parseFunction(std::move(returnType), name, declarationAccess);
     }
 
     if (!isTypedDeclarationStart())
@@ -259,7 +264,7 @@ std::unique_ptr<Declaration> Parser::parseDeclaration(const AccessModifier acces
         const std::string value = current().value.empty() ? "end of file" : current().value;
         throw error(current(), "Unexpected token '" + value + "'.");
     }
-    return parseTypedDeclaration(access, true, isConstant);
+    return parseTypedDeclaration(declarationAccess, true, isConstant);
 }
 
 std::unique_ptr<UsingDeclaration> Parser::parseUsing()
@@ -269,6 +274,26 @@ std::unique_ptr<UsingDeclaration> Parser::parseUsing()
     auto declaration=std::make_unique<UsingDeclaration>(locationOf(token));declaration->name=first.value;
     while(match(TokenType::Dot)){const Token& part=consume(TokenType::Identifier,"Expected namespace name after '.'.");declaration->name+='.'+part.value;}
     consumeSemicolon("Expected ';' after using directive.");return declaration;
+}
+
+std::unique_ptr<ImportDeclaration> Parser::parseImport()
+{
+    const Token token=previous();
+    const Token& first=consume(TokenType::Identifier,"Expected a module or symbol name after 'import'.");
+    auto declaration=std::make_unique<ImportDeclaration>(locationOf(token));
+    declaration->path=first.value;
+    while(match(TokenType::Dot))
+    {
+        const Token& part=consume(TokenType::Identifier,"Expected a name after '.'.");
+        declaration->path+='.'+part.value;
+    }
+    if(match(TokenType::As))
+    {
+        const Token& alias=consume(TokenType::Identifier,"Expected an alias after 'as'.");
+        declaration->alias=ImportAlias{alias.value};
+    }
+    consumeSemicolon("Expected ';' after import declaration.");
+    return declaration;
 }
 
 std::unique_ptr<NamespaceDeclaration> Parser::parseNamespace()
@@ -307,13 +332,14 @@ std::unique_ptr<NamespaceDeclaration> Parser::parseNamespace()
     return declaration;
 }
 
-std::unique_ptr<ClassDeclaration> Parser::parseClass()
+std::unique_ptr<ClassDeclaration> Parser::parseClass(const AccessModifier access)
 {
     const Token& classToken = previous();
     const Token& name = consume(TokenType::Identifier,
                                 "Expected a class name after 'class'.");
     auto declaration = std::make_unique<ClassDeclaration>(locationOf(classToken));
     declaration->name = name.value;
+    declaration->access = access;
     consume(TokenType::LeftBrace, "Expected '{' after class name.");
 
     while (!check(TokenType::RightBrace) && !atEnd())
@@ -435,6 +461,11 @@ std::string Parser::parseType(const bool allowVoid)
     }
     const Token typeToken = advance();
     std::string type = typeToken.value;
+    while(match(TokenType::Dot))
+    {
+        const Token& part=consume(TokenType::Identifier,"Expected type name after '.'.");
+        type+='.'+part.value;
+    }
     if (check(TokenType::LeftBracket) && currentIndex_ + 1 < tokens_.size() &&
         tokens_[currentIndex_ + 1].type == TokenType::RightBracket)
     {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RuntimeValue.hpp"
+#include "../Compiler/Parser/AST.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -14,5 +15,6 @@ struct CallFrame
     std::size_t returnInstructionPointer = 0;
     std::size_t operandStackBase = 0;
     std::vector<RuntimeValue> locals;
+    SourceLocation callSite;
 };
 }

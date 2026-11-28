@@ -52,8 +52,10 @@ debug location is available.
   `KeyCode.MouseLeft`, and `KeyCode.GamepadA`. `Input.Stick(id).Read.X/Y` returns
   normalized float axes; IDs 0/1 are the first controller's left/right sticks,
   3/4 the second's, then 6/7, and so on. Stick Y follows SDL's convention:
-  upward is negative. The SDL2 backend opens a small input window when first
-  polled; builds without SDL2 retain the API but have no physical device input.
+  upward is negative. The shared HDI initializes input without opening a window;
+  `Wm.Open` creates the window on that same event source. SDL2 is the current
+  native HDI backend. Builds without SDL2 retain the API but have no physical
+  device input or window support.
 
 ## Calling convention
 

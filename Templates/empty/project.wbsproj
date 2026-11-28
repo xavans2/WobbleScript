@@ -1,0 +1,13 @@
+{
+  "name": "{{PROJECT_NAME}}",
+  "version": "0.1.0",
+  "entry": "Main.wbs",
+  "sourceDirectories": ["."],
+  "output": "Build/{{PROJECT_NAME}}.wbc",
+  "compiler": {
+    "languageStandard": "c++20",
+    "optimization": "O0",
+    "debugInformation": true
+  },
+  "dependencies": []
+}

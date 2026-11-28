@@ -181,6 +181,18 @@ void testMemoryNamespacesAndPointers()
     expect(hasError(badPointer,"delete requires a pointer"), "delete rejects non-pointer values");
 }
 
+void testCoreBuiltinModuleImports()
+{
+    const auto alias = analyze("import Core as Builtins; void Test() { Builtins.print(1); }");
+    expect(alias.successful(), "Core built-ins can be addressed through a namespace alias");
+    const auto usingCore = analyze("using Core; void Test() { print(1); }");
+    expect(usingCore.successful(), "Core is accepted as a built-in namespace import");
+    const auto inputAlias = analyze("import Input as Controls; void Test() { Controls.Stick(0); }");
+    expect(inputAlias.successful(), "Input built-in namespace can be imported independently");
+    const auto uiNamespace = analyze("using UI; void Test() {}");
+    expect(uiNamespace.successful(), "UI built-in namespace metadata is registered");
+}
+
 void testInputManagerLibrary()
 {
     const auto valid=analyze("using InputManager; namespace Main { class Program { void Main() { "
@@ -225,6 +237,7 @@ int main()
     testScopesAndControlFlow();
     testMemberAccessAndArrays();
     testMemoryNamespacesAndPointers();
+    testCoreBuiltinModuleImports();
     testInputManagerLibrary();
     testMultipleErrorsAndLocations();
 

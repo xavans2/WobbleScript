@@ -1,0 +1,14 @@
+namespace Player
+{
+    public class Character
+    {
+        public string name;
+    }
+
+    public Character Create()
+    {
+        Character player = new Character();
+        player.name = "WobblePlayer";
+        return player;
+    }
+}

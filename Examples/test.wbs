@@ -1,4 +1,5 @@
 using Wm;
+using InputManager;
 
 namespace Main
 {
@@ -6,16 +7,95 @@ namespace Main
     {
         void Main()
         {
-            err("An error occurred");
-            warn("A warning occurred");
-            print("Program started");
-            if (Wm.isAvailable)
+            if (!Wm.isAvailable)
             {
-                Wm.Open(640, 480).Mode<Windowed>();
-                Wm.OnQuit() { print("Test window closed"); }
+                print("Wm/HDI is unavailable. Build with SDL2 to run the game.");
+            }
+            else
+            {
+                Wm.Open(640, 400).Mode<Windowed>();
+
+                int groundY = 330;
+                int playerX = 90;
+                int playerY = 280;
+                int playerWidth = 34;
+                int playerHeight = 50;
+                int jumpTimer = 0;
+                int obstacleX = 640;
+                int obstacleWidth = 26;
+                int obstacleHeight = 46;
+                int obstacleSpeed = 6;
+                int score = 0;
+                bool gameOver = false;
+
                 while (Wm.isOpen)
                 {
-                    // Wm.isOpen keeps processing window close events.
+                    InputManager.Update();
+
+                    if (!gameOver)
+                    {
+                        if (key(KeyCode.Space).wasPressedThisFrame && jumpTimer == 0)
+                        {
+                            jumpTimer = 1;
+                        }
+
+                        if (jumpTimer > 0)
+                        {
+                            if (jumpTimer <= 12)
+                            {
+                                playerY = playerY - 8;
+                            }
+                            else
+                            {
+                                playerY = playerY + 8;
+                            }
+                            jumpTimer = jumpTimer + 1;
+                            if (jumpTimer > 24)
+                            {
+                                jumpTimer = 0;
+                                playerY = 280;
+                            }
+                        }
+
+                        obstacleX = obstacleX - obstacleSpeed;
+                        if (obstacleX < -obstacleWidth)
+                        {
+                            obstacleX = 640;
+                            score = score + 1;
+                            if (score % 5 == 0 && obstacleSpeed < 12)
+                            {
+                                obstacleSpeed = obstacleSpeed + 1;
+                            }
+                        }
+
+                        if (obstacleX < playerX + playerWidth && obstacleX + obstacleWidth > playerX && playerY + playerHeight > groundY - obstacleHeight && playerY < groundY)
+                        {
+                            gameOver = true;
+                            print("Game over! Score:", score, "Press Space to restart.");
+                        }
+                    }
+                    else if (key(KeyCode.Space).wasPressedThisFrame)
+                    {
+                        playerY = 280;
+                        jumpTimer = 0;
+                        obstacleX = 640;
+                        obstacleSpeed = 6;
+                        score = 0;
+                        gameOver = false;
+                    }
+
+                    Wm.Clear(135, 206, 235);
+                    Wm.FillRect(0, groundY, 640, 70, 70, 170, 80);
+                    Wm.FillRect(20, 20, score % 50 * 4, 12, 255, 220, 80);
+                    Wm.FillRect(playerX, playerY, playerWidth, playerHeight, 245, 90, 55);
+                    Wm.FillRect(obstacleX, groundY - obstacleHeight, obstacleWidth, obstacleHeight, 65, 55, 50);
+                    if (gameOver)
+                    {
+                        Wm.FillRect(190, 140, 260, 18, 35, 35, 45);
+                        Wm.FillRect(230, 175, 180, 12, 35, 35, 45);
+                    }
+                    Wm.Present();
+                    Wm.Delay(16);
                 }
             }
         }

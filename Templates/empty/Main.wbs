@@ -1,0 +1,10 @@
+namespace Main
+{
+    class Program
+    {
+        void Main()
+        {
+            // Start writing WobbleScript here.
+        }
+    }
+}

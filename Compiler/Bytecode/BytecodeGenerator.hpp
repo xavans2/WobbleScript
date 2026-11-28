@@ -13,7 +13,7 @@ class BytecodeGenerator final
 {
 public:
     [[nodiscard]] Bytecode generate(const Program& program, const SemanticResult& semantic,
-                                    std::string sourceFile = {});
+                                    std::string sourceFile = {}, bool includeDebugInfo = true);
 
 private:
     struct FunctionWork { const FunctionDeclaration* ast; std::uint32_t id; std::string ns;
@@ -35,6 +35,11 @@ private:
     void emitDeclarations(const std::vector<std::unique_ptr<Declaration>>& declarations,
                           const std::string& ns);
     void emitFunction(const FunctionWork& work);
+    void pushScope();
+    void popScope();
+    void recordDebugVariable(const std::string& name, const std::string& type,
+                             std::uint32_t slot, const SourceLocation& location,
+                             bool isParameter = false, bool isReceiver = false);
     void emitStatement(const Statement& statement);
     std::string emitExpression(const Expression& expression);
     std::string emitExpressionAs(const Expression& expression,const std::string& expectedType);
@@ -55,6 +60,7 @@ private:
     std::string sourceFile_;
     std::unordered_map<std::string,std::uint32_t> strings_;
     std::unordered_map<std::string,std::uint32_t> functionIds_;
+    std::unordered_map<std::string,std::string> namespaceAliases_;
     std::vector<FunctionWork> functions_;
     std::unordered_map<const WmOnQuitStatement*,std::uint32_t> quitHandlerIds_;
     std::unordered_map<std::string,std::uint32_t> classIds_;
@@ -62,6 +68,8 @@ private:
     std::unordered_map<std::string,Slot> globals_;
     std::unordered_map<std::string,std::uint32_t> fields_;
     std::vector<std::unordered_map<std::string,Slot>> scopes_;
+    std::vector<std::vector<std::size_t>> debugScopes_;
+    std::uint32_t nextDebugScopeId_ = 0;
     std::vector<Loop> loops_;
     std::string currentNamespace_;
     std::uint32_t currentClass_ = NoFunction;
@@ -69,5 +77,6 @@ private:
     std::uint32_t nextLocal_ = 0;
     bool inputManagerEnabled_ = false;
     bool wmEnabled_ = false;
+    bool includeDebugInfo_ = true;
 };
 } // namespace wobble

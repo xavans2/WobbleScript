@@ -1,0 +1,18 @@
+import Player;
+import Player.Character as Character;
+import MathUtils as Utils;
+
+namespace Main
+{
+    class Program
+    {
+        void Main()
+        {
+            Character player = Player.Create();
+            float result = Utils.Clamp(150, 0, 100);
+
+            print(player.name);
+            print(result);
+        }
+    }
+}

@@ -7,65 +7,237 @@
 #include "Bytecode/BytecodeReader.hpp"
 #include "Bytecode/BytecodeWriter.hpp"
 #include "Bytecode/Disassembler.hpp"
+#include "Optimizer/BytecodeOptimizer.hpp"
+#include "../VM/Debugger/DebuggerCLI.hpp"
+#include "Modules/ImportResolver.hpp"
 #include "../VM/VM.hpp"
+#include "../Runtime/Input/InputManager.hpp"
 
 #include <filesystem>
 #include <fstream>
+#include <filesystem>
+#include <chrono>
 #include <iostream>
 #include <iterator>
 #include <optional>
+#include <regex>
 #include <string>
+#include <cstdlib>
+#include <sstream>
 #include <vector>
 
 namespace
 {
+bool jsonDiagnostics=false;
+void emitDiagnostic(std::ostream& output,wobble::DiagnosticSeverity severity,const wobble::Diagnostic& diagnostic)
+{if(jsonDiagnostics)wobble::writeDiagnosticJson(output,severity,diagnostic);else wobble::writeDiagnostic(output,severity,diagnostic);}
+void emitDiagnostic(std::ostream& output,wobble::DiagnosticSeverity severity,const std::string& code,const std::string& message,const wobble::SourceLocation& location)
+{emitDiagnostic(output,severity,wobble::Diagnostic{code,message,location});}
+
+std::filesystem::path locateExecutable(const char* argument)
+{
+    const std::filesystem::path supplied(argument);
+    std::error_code ec;
+    if(supplied.has_parent_path()||std::filesystem::exists(supplied))return std::filesystem::absolute(supplied,ec);
+    const char* pathValue=std::getenv("PATH");
+    if(pathValue)
+    {
+#ifdef _WIN32
+        constexpr char separator=';';
+#else
+        constexpr char separator=':';
+#endif
+        std::stringstream paths(pathValue);std::string directory;
+        while(std::getline(paths,directory,separator))
+        {
+            auto candidate=std::filesystem::path(directory)/supplied;
+#ifdef _WIN32
+            if(!candidate.has_extension())candidate += ".exe";
+#endif
+            if(std::filesystem::is_regular_file(candidate,ec))return std::filesystem::absolute(candidate,ec);
+        }
+    }
+    return std::filesystem::absolute(supplied,ec);
+}
+
 int usage(const char* exe)
 {
-    std::cerr<<"Usage: "<<exe<<" [lexer|parse|check] <source.wbs>\n       "<<exe
-             <<" compile <source.wbs> [-o output.wbc]\n       "<<exe
-             <<" disassemble <input.wbc>\n       "<<exe<<" run <program.wbc|program.wbs> [--memory-stats]\n";
+    std::cerr<<"WobbleScript "<<WOBBLESCRIPT_VERSION<<"\nUsage: "<<exe<<" [lexer|parse|check] <source.wbs> [--json]\n       "<<exe
+             <<" compile <source.wbs> [-o output.wbc] [-O0|-O1|-O2|-O3] [--verbose-opt]\n       "<<exe
+             <<" build <project-directory|project.wbsproj> [--debug|--release] [-O0|-O1|-O2|-O3]\n       "<<exe
+             <<" debug <source.wbs|project-directory|program.wbc>\n       "<<exe
+             <<" disassemble <input.wbc>\n       "<<exe<<" run <program.wbc|program.wbs|project-directory> [--memory-stats]\n       "<<exe
+             <<" new <project-name> [--template console|windowed|empty]\n       "<<exe<<" doctor\n       "<<exe<<" clean [project-directory|project.wbsproj]\n       "<<exe<<" --version | --help\n";
     return 2;
 }
 
 void printWarnings(const std::vector<wobble::Diagnostic>& warnings)
 {
-    for(const auto& warning:warnings)wobble::writeDiagnostic(std::cerr,wobble::DiagnosticSeverity::Warning,warning);
+    for(const auto& warning:warnings)emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Warning,warning);
 }
 
-std::optional<wobble::Bytecode> compileSource(const std::string& path)
+std::filesystem::path templateRoot(const char* executable)
 {
-    std::ifstream input(path,std::ios::binary);
-    if(!input){wobble::writeDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"IO001","Could not read source file.",{path,1,1});return std::nullopt;}
-    const std::string source{std::istreambuf_iterator<char>(input),{}};
-    wobble::Lexer lexer(source,path);auto tokens=lexer.tokenize();
-    wobble::Parser parser(std::move(tokens));auto parsed=parser.parse();
-    if(!parsed.successful())
+    std::error_code ec;
+    const auto exe=locateExecutable(executable);
+    if(!ec)
     {
-        for(const auto& error:parsed.errors)wobble::writeDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"PARSE",error.description(),error.location());
-        return std::nullopt;
+        const auto installed=exe.parent_path().parent_path()/"share"/"wobblescript"/"templates";
+        if(std::filesystem::is_directory(installed))return installed;
     }
-    wobble::SemanticAnalyzer analyzer;const auto semantic=analyzer.analyze(*parsed.program);
+    return WOBBLESCRIPT_SOURCE_TEMPLATE_DIR;
+}
+
+int createProject(const char* executable,const std::string& name,const std::string& templateName)
+{
+    if(!std::regex_match(name,std::regex("[A-Za-z_][A-Za-z0-9_-]*")))
+    {std::cerr<<"Project name must start with a letter or underscore and contain only letters, digits, underscores, or hyphens.\n";return 2;}
+    if(templateName!="console"&&templateName!="windowed"&&templateName!="empty")
+    {std::cerr<<"Unknown template '"<<templateName<<"'. Choose console, windowed, or empty.\n";return 2;}
+    const auto destination=std::filesystem::current_path()/name;
+    if(std::filesystem::exists(destination)){std::cerr<<"Destination already exists: "<<destination.string()<<'\n';return 1;}
+    const auto source=templateRoot(executable)/templateName;
+    if(!std::filesystem::is_directory(source)){std::cerr<<"SDK template is missing: "<<source.string()<<'\n';return 1;}
+    std::error_code ec;
+    std::filesystem::copy(source,destination,std::filesystem::copy_options::recursive,ec);
+    if(ec){std::cerr<<"Could not create project: "<<ec.message()<<'\n';return 1;}
+    for(const auto& entry:std::filesystem::recursive_directory_iterator(destination))
+    {
+        if(!entry.is_regular_file())continue;
+        std::ifstream in(entry.path(),std::ios::binary);std::string contents{std::istreambuf_iterator<char>(in),{}};
+        const std::string token="{{PROJECT_NAME}}";
+        for(std::size_t pos=0;(pos=contents.find(token,pos))!=std::string::npos;pos+=name.size())contents.replace(pos,token.size(),name);
+        std::ofstream out(entry.path(),std::ios::binary|std::ios::trunc);out<<contents;
+        if(!out){std::cerr<<"Could not write project file: "<<entry.path().string()<<'\n';return 1;}
+    }
+    std::cout<<"Created "<<templateName<<" project at "<<destination.string()<<"\nNext: cd "<<name<<" && wobble build .\n";
+    return 0;
+}
+
+int doctor(const char* executable)
+{
+#ifdef _WIN32
+    const char* platform="Windows";
+#elif __APPLE__
+    const char* platform="macOS";
+#elif __linux__
+    const char* platform="Linux";
+#else
+    const char* platform="unknown platform";
+#endif
+#if defined(__aarch64__) || defined(_M_ARM64)
+    const char* arch="arm64";
+#elif defined(__x86_64__) || defined(_M_X64)
+    const char* arch="x64";
+#else
+    const char* arch="unknown architecture";
+#endif
+    const auto exe=locateExecutable(executable);
+    const auto share=exe.parent_path().parent_path()/"share"/"wobblescript";
+    std::cout<<"WobbleScript Doctor "<<WOBBLESCRIPT_VERSION<<"\nPlatform: "<<platform<<" / "<<arch
+             <<"\nCLI/compiler/WVM: "<<exe.string()<<" (combined executable)\nSDK data: "
+             <<(std::filesystem::is_directory(share)?share.string():"not found beside executable")
+             <<"\nWBC reader: versions 1-2\nStandard library: built into the compiler/runtime\nWindow backend: "
+             <<(wobble::InputManager::windowBackendAvailable()?"SDL2 available":"unavailable (install SDL2 and rebuild to enable Wm windows)")<<'\n';
+    if(!std::filesystem::exists(exe)){std::cout<<"Problem: executable path cannot be verified. Check PATH or wobblescript.compilerPath.\n";return 1;}
+    if(std::string(platform)=="unknown platform"||std::string(arch)=="unknown architecture")
+    {std::cout<<"Problem: this operating system or CPU architecture is not a supported build target.\n";return 1;}
+    if(!std::filesystem::is_directory(share)&&!std::filesystem::is_directory(templateRoot(executable)))
+    {std::cout<<"Problem: project templates are missing. Reinstall the SDK package.\n";return 1;}
+    return 0;
+}
+
+int cleanProject(const std::filesystem::path& input)
+{
+    const bool explicitProject=input.extension()==".wbsproj";
+    auto root=explicitProject?input.parent_path():input;
+    if(root.empty())root=".";
+    if(!std::filesystem::is_directory(root)){std::cerr<<"Project directory not found: "<<root.string()<<'\n';return 1;}
+    std::string output;
+    auto project=explicitProject?input:root/(root.filename().string()+".wbsproj");
+    if(!std::filesystem::exists(project))
+        for(const auto& entry:std::filesystem::directory_iterator(root))
+            if(entry.is_regular_file()&&entry.path().extension()==".wbsproj"){project=entry.path();break;}
+    std::ifstream in(project);
+    const bool hasProjectConfiguration=static_cast<bool>(in);
+    if(hasProjectConfiguration)
+    {
+        const std::string json{std::istreambuf_iterator<char>(in),{}};
+        std::smatch match;
+        if(std::regex_search(json,match,std::regex("\\\"output\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")))output=match[1].str();
+    }
+    if(output.empty())output=hasProjectConfiguration?"Build/"+root.filename().string()+".wbc":"Build";
+    const std::filesystem::path relativeOutput(output);
+    if(relativeOutput.is_absolute()||(!relativeOutput.empty()&&*relativeOutput.begin()==".."))
+    {std::cerr<<"Project output path escapes the project directory; refusing to clean it.\n";return 2;}
+    const auto target=root/relativeOutput;
+    std::error_code ec;
+    if(std::filesystem::is_directory(target))
+    {
+        for(const auto& entry:std::filesystem::directory_iterator(target))
+            if(entry.is_regular_file()&&entry.path().extension()==".wbc")std::filesystem::remove(entry.path(),ec);
+        if(!ec&&std::filesystem::is_empty(target))std::filesystem::remove(target,ec);
+    }
+    else if(std::filesystem::exists(target))std::filesystem::remove(target,ec);
+    if(ec){std::cerr<<"Could not clean '"<<target.string()<<"': "<<ec.message()<<'\n';return 1;}
+    std::cout<<"Cleaned build output: "<<target.string()<<'\n';return 0;
+}
+
+std::optional<wobble::Bytecode> compileInput(const std::filesystem::path& path,
+                                             const bool includeAllSources,
+                                             wobble::ModuleLoadResult* loadedResult=nullptr,
+                                             const bool includeDebugInfo=true,
+                                             const wobble::OptimizationLevel optimizationLevel=wobble::OptimizationLevel::O0,
+                                             wobble::OptimizationStatistics* optimizationStats=nullptr)
+{
+    wobble::ImportResolver resolver;auto loaded=resolver.load(path,includeAllSources);
+    for(const auto& diagnostic:loaded.diagnostics)emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,diagnostic);
+    if(!loaded.successful())return std::nullopt;
+    wobble::SemanticAnalyzer analyzer;const auto semantic=analyzer.analyze(*loaded.program);
     printWarnings(semantic.warnings);
     if(!semantic.successful())
     {
-        for(const auto& error:semantic.errors)wobble::writeDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,error.code(),error.description(),error.location());
+        for(const auto& error:semantic.errors)emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,error.code(),error.description(),error.location());
         return std::nullopt;
     }
     wobble::BytecodeGenerator generator;
-    return generator.generate(*parsed.program,semantic,path);
+    auto result=generator.generate(*loaded.program,semantic,loaded.configuration.entry.generic_string(),includeDebugInfo);
+    if(optimizationLevel!=wobble::OptimizationLevel::O0||optimizationStats)
+    {
+        const auto stats=wobble::BytecodeOptimizer::optimize(result,{optimizationLevel});
+        if(optimizationStats)*optimizationStats=stats;
+    }
+    if(loadedResult)*loadedResult=std::move(loaded);
+    return result;
 }
 
-int compileFile(const std::string& input,const std::string& output)
+std::optional<wobble::Bytecode> compileSource(const std::string& path)
+{return compileInput(path,false);}
+
+int compileFile(const std::string& input,const std::string& output,
+                const wobble::OptimizationLevel optimizationLevel,const bool verboseOptimization)
 {
-    auto bytecode=compileSource(input);if(!bytecode)return 1;
+    const auto compilationStart=std::chrono::steady_clock::now();
+    wobble::OptimizationStatistics stats;
+    const bool reportOptimization=optimizationLevel!=wobble::OptimizationLevel::O0||verboseOptimization;
+    auto bytecode=compileInput(input,false,nullptr,true,optimizationLevel,reportOptimization?&stats:nullptr);if(!bytecode)return 1;
+    if(reportOptimization)stats.compilationMilliseconds=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-compilationStart).count();
     wobble::BytecodeWriter::writeFile(*bytecode,output);
-    std::cout<<"Compiled "<<input<<" -> "<<output<<'\n';return 0;
+    std::cout<<"Compiled "<<input<<" -> "<<output<<'\n';
+    if(reportOptimization)
+        std::cout<<wobble::BytecodeOptimizer::formatReport(stats,verboseOptimization);
+    return 0;
 }
 
 int runFile(const std::string& path,const bool showMemoryStats)
 {
     wobble::Bytecode bytecode;
-    if(std::filesystem::path(path).extension()==".wbs")
+    const std::filesystem::path sourcePath(path);
+    if(std::filesystem::is_directory(sourcePath)||sourcePath.extension()==".wbsproj")
+    {
+        auto compiled=compileInput(sourcePath,true);if(!compiled)return 1;bytecode=std::move(*compiled);
+    }
+    else if(sourcePath.extension()==".wbs")
     {
         auto compiled=compileSource(path);if(!compiled)return 1;bytecode=std::move(*compiled);
     }
@@ -88,18 +260,118 @@ int runFile(const std::string& path,const bool showMemoryStats)
     }
     return 0;
 }
+
+int buildProject(const std::filesystem::path& path,const std::string& configuration,
+                 const wobble::OptimizationLevel optimizationLevel,const bool verboseOptimization)
+{
+    const auto compilationStart=std::chrono::steady_clock::now();
+    wobble::ModuleLoadResult project;
+    wobble::OptimizationStatistics stats;
+    const bool reportOptimization=optimizationLevel!=wobble::OptimizationLevel::O0||verboseOptimization;
+    auto bytecode=compileInput(path,true,&project,configuration!="release",optimizationLevel,reportOptimization?&stats:nullptr);if(!bytecode)return 1;
+    if(reportOptimization)stats.compilationMilliseconds=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-compilationStart).count();
+    auto output=project.projectRoot/project.configuration.output;
+    std::error_code ec;std::filesystem::create_directories(output.parent_path(),ec);
+    if(ec){wobble::writeDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"E3007","Could not create project output directory: "+ec.message(),{output.string(),1,1});return 1;}
+    wobble::BytecodeWriter::writeFile(*bytecode,output);
+    std::cout<<"WobbleScript Compiler\n\n"
+             <<"Project: "<<project.configuration.name<<" ("<<configuration<<")\n"
+             <<"Files discovered: "<<project.sourceFiles.size()<<'\n'
+             <<"Modules resolved: "<<project.modulesResolved<<'\n'
+             <<"Dependencies: ";
+    std::size_t dependencyCount=0;for(const auto& module:project.program->modules)dependencyCount+=module->dependencies.size();
+    std::cout<<dependencyCount<<"\n\nLexer:       OK\nParser:      OK\nSemantic:    OK\nBytecode:    OK\n\nBuild successful.\nOutput: "<<output.string()<<'\n';
+    if(reportOptimization)
+        std::cout<<wobble::BytecodeOptimizer::formatReport(stats,verboseOptimization);
+    return 0;
+}
+
+int debugProgram(const std::filesystem::path& path)
+{
+    wobble::Bytecode bytecode;std::string defaultSource;
+    if(path.extension()==".wbc")
+    {
+        bytecode=wobble::BytecodeReader::readFile(path);
+        if(bytecode.entryFunctionId<bytecode.functions.size()&&bytecode.debugInfoEnabled&&
+           bytecode.entryFunctionId<bytecode.functionSourceFiles.size())
+        {
+            const auto file=bytecode.functionSourceFiles[bytecode.entryFunctionId];
+            if(file<bytecode.stringTable.size())defaultSource=bytecode.stringTable[file];
+        }
+        if(!std::filesystem::exists(defaultSource)&&bytecode.debugInfoEnabled)
+        {
+            const auto useExistingSource=[&](const std::uint32_t id)
+            {
+                if(id<bytecode.stringTable.size()&&std::filesystem::exists(bytecode.stringTable[id]))
+                {defaultSource=bytecode.stringTable[id];return true;}
+                return false;
+            };
+            bool found=false;
+            for(const auto& module:bytecode.debugModules)
+                if(useExistingSource(module.sourceFile)){found=true;break;}
+            if(!found)for(const auto file:bytecode.functionSourceFiles)
+                if(useExistingSource(file)){found=true;break;}
+        }
+    }
+    else
+    {
+        wobble::ModuleLoadResult project;
+        const bool isProject=std::filesystem::is_directory(path)||path.extension()==".wbsproj";
+        auto compiled=compileInput(path,isProject,&project,true);if(!compiled)return 1;bytecode=std::move(*compiled);
+        defaultSource=isProject?(project.projectRoot/project.configuration.entry).string():std::filesystem::absolute(path).string();
+    }
+    return wobble::DebuggerCLI::run(std::move(bytecode),std::move(defaultSource),std::cin,std::cout);
+}
 }
 
 int main(const int argc,char* argv[])
 {
     try
     {
+        if(argc==2&&(std::string(argv[1])=="--version"||std::string(argv[1])=="-v"))
+        {std::cout<<"WobbleScript "<<WOBBLESCRIPT_VERSION<<"\n";return 0;}
+        if(argc==2&&(std::string(argv[1])=="--help"||std::string(argv[1])=="-h"))return usage(argv[0])==2?0:0;
+        if(argc>=2&&std::string(argv[1])=="doctor")return argc==2?doctor(argv[0]):usage(argv[0]);
+        if(argc>=3&&std::string(argv[1])=="new")
+        {
+            std::string selected="console";
+            for(int i=3;i<argc;++i)
+            {if(std::string(argv[i])=="--template"&&i+1<argc)selected=argv[++i];else return usage(argv[0]);}
+            return createProject(argv[0],argv[2],selected);
+        }
+        if(argc==2&&std::string(argv[1])=="clean")return cleanProject(".");
+        if(argc==3&&std::string(argv[1])=="clean")return cleanProject(argv[2]);
+        if(argc>=3&&std::string(argv[1])=="build")
+        {
+            std::string configuration="debug";
+            std::optional<wobble::OptimizationLevel> selectedLevel;
+            bool verboseOptimization=false;
+            for(int i=3;i<argc;++i)
+            {
+                const std::string option=argv[i];
+                if(option=="--debug")configuration="debug";
+                else if(option=="--release")configuration="release";
+                else if(option=="--verbose-opt")verboseOptimization=true;
+                else if(option.size()==3&&option[0]=='-'&&option[1]=='O')selectedLevel=wobble::BytecodeOptimizer::parseLevel(option.substr(1));
+                else return usage(argv[0]);
+            }
+            const auto level=selectedLevel.value_or(configuration=="release"?wobble::OptimizationLevel::O2:wobble::OptimizationLevel::O0);
+            return buildProject(argv[2],configuration,level,verboseOptimization);
+        }
+        if(argc==3&&std::string(argv[1])=="debug")return debugProgram(argv[2]);
         if(argc>=3&&std::string(argv[1])=="compile")
         {
             std::string output=std::filesystem::path(argv[2]).replace_extension(".wbc").string();
+            auto level=wobble::OptimizationLevel::O0;bool verboseOptimization=false;
             for(int i=3;i<argc;++i)
-            {if(std::string(argv[i])=="-o"&&i+1<argc)output=argv[++i];else return usage(argv[0]);}
-            return compileFile(argv[2],output);
+            {
+                const std::string option=argv[i];
+                if(option=="-o"&&i+1<argc)output=argv[++i];
+                else if(option=="--verbose-opt")verboseOptimization=true;
+                else if(option.size()==3&&option[0]=='-'&&option[1]=='O')level=wobble::BytecodeOptimizer::parseLevel(option.substr(1));
+                else return usage(argv[0]);
+            }
+            return compileFile(argv[2],output,level,verboseOptimization);
         }
         if(argc==3&&std::string(argv[1])=="disassemble")
         {const auto code=wobble::BytecodeReader::readFile(argv[2]);wobble::Disassembler::write(code,std::cout);return 0;}
@@ -107,27 +379,32 @@ int main(const int argc,char* argv[])
         {const bool stats=argc==4&&std::string(argv[3])=="--memory-stats";if(argc==4&&!stats)return usage(argv[0]);return runFile(argv[2],stats);}
 
         std::string command="lexer";int path=1;
-        if(argc==3&&(std::string(argv[1])=="lexer"||std::string(argv[1])=="parse"||std::string(argv[1])=="check"))
-        {command=argv[1];path=2;}
+        if(argc>=3&&(std::string(argv[1])=="lexer"||std::string(argv[1])=="parse"||std::string(argv[1])=="check"))
+        {command=argv[1];path=2;if(command=="check"&&argc==4&&std::string(argv[3])=="--json")jsonDiagnostics=true;else if(argc!=3)return usage(argv[0]);}
         else if(argc!=2)return usage(argv[0]);
-        std::ifstream file(argv[path],std::ios::binary);if(!file){wobble::writeDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"IO001","Could not read source file.",{argv[path],1,1});return 1;}
+        std::ifstream file(argv[path],std::ios::binary);if(!file){emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"IO001","Could not read source file.",{argv[path],1,1});return 1;}
         const std::string source{std::istreambuf_iterator<char>(file),{}};wobble::Lexer lexer(source,argv[path]);auto tokens=lexer.tokenize();
         if(command=="lexer"){for(const auto& token:tokens)std::cout<<token.toString()<<'\n';return 0;}
         wobble::Parser parser(std::move(tokens));auto parsed=parser.parse();
         if(!parsed.successful())
-        {if(command=="parse")std::cout<<wobble::printAst(*parsed.program);for(const auto& error:parsed.errors)wobble::writeDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"PARSE",error.description(),error.location());return 1;}
+        {if(command=="parse")std::cout<<wobble::printAst(*parsed.program);for(const auto& error:parsed.errors)emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"PARSE",error.description(),error.location());return 1;}
         if(command=="parse"){std::cout<<wobble::printAst(*parsed.program);return 0;}
+        if(command=="check")
+        {
+            if(!compileInput(argv[path],false))return 1;
+            if(!jsonDiagnostics)std::cout<<"Semantic analysis completed successfully.\nNo semantic errors found.\n";return 0;
+        }
         wobble::SemanticAnalyzer analyzer;const auto semantic=analyzer.analyze(*parsed.program);
         printWarnings(semantic.warnings);
-        if(!semantic.successful()){for(const auto& error:semantic.errors)wobble::writeDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,error.code(),error.description(),error.location());return 1;}
+        if(!semantic.successful()){for(const auto& error:semantic.errors)emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,error.code(),error.description(),error.location());return 1;}
         std::cout<<"Semantic analysis completed successfully.\nNo semantic errors found.\n";return 0;
     }
     catch(const wobble::LexerError& error)
-    {wobble::writeDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"LEXER",error.description(),{error.filename(),error.line(),error.column()});return 1;}
+    {emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"LEXER",error.description(),{error.filename(),error.line(),error.column()});return 1;}
     catch(const wobble::RuntimeError& error)
-    {wobble::writeDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"RUNTIME",error.description(),error.location());return 1;}
+    {emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"RUNTIME",error.description(),error.location());return 1;}
     catch(const wobble::BytecodeError& error)
-    {wobble::writeDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"BYTECODE",error.description,error.location);return 1;}
+    {emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"BYTECODE",error.description,error.location);return 1;}
     catch(const std::exception& error)
-    {wobble::writeDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"CLI",error.what(),{});return 1;}
+    {emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"CLI",error.what(),{});return 1;}
 }

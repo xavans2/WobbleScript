@@ -16,6 +16,8 @@ const char* tokenTypeName(const TokenType type) noexcept
     case TokenType::Identifier: return "IDENTIFIER";
     case TokenType::Namespace: return "NAMESPACE";
     case TokenType::Using: return "USING";
+    case TokenType::Import: return "IMPORT";
+    case TokenType::As: return "AS";
     case TokenType::Class: return "CLASS";
     case TokenType::Func: return "FUNC";
     case TokenType::Void: return "VOID";

@@ -1,0 +1,72 @@
+name: Cross-platform CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            preset: linux-release
+            artifact: sdk-linux-x64
+          - os: ubuntu-24.04-arm
+            preset: linux-release
+            artifact: sdk-linux-arm64
+          - os: macos-15-intel
+            preset: macos-intel-release
+            artifact: sdk-macos-intel
+          - os: macos-15
+            preset: macos-arm-release
+            artifact: sdk-macos-arm64
+          - os: windows-2022
+            preset: windows-release
+            artifact: sdk-windows-x64
+          - os: windows-2022
+            preset: windows-arm64-release
+            artifact: sdk-windows-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+      - name: Test
+        run: ctest --preset ${{ matrix.preset }}
+      - name: Package SDK
+        run: cpack --config out/build/${{ matrix.preset }}/CPackConfig.cmake -B dist
+      - name: Generate checksum
+        shell: pwsh
+        run: Get-ChildItem dist -File | ForEach-Object { $hash=(Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower(); "$hash  $($_.Name)" | Out-File -Append -Encoding ascii "$($_.FullName).sha256" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.sha256
+  extension:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: EditorSupport/vscode
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: EditorSupport/vscode/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run compile
+      - run: npm run package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wobblescript-vsix
+          path: EditorSupport/vscode/*.vsix

@@ -1,4 +1,5 @@
 #include "VM.hpp"
+#include "Debugger/ExpressionEvaluator.hpp"
 
 #include "../Compiler/Bytecode/Opcode.hpp"
 
@@ -57,6 +58,155 @@ SourceLocation VirtualMachine::location(const Instruction& instruction)const
     if(instruction.sourceFile<bytecode_.stringTable.size())file=bytecode_.stringTable[instruction.sourceFile];
     return {std::move(file),instruction.line,instruction.column};
 }
+
+void VirtualMachine::attachDebugger(DebuggerController* debugger)
+{
+    if(hasRun_)throw RuntimeError("A debugger must be attached before VM execution starts.");
+    debugger_=debugger;
+    if(debugger_)debugger_->setState(DebuggerState::Ready);
+}
+
+DebugSnapshot VirtualMachine::debugSnapshot(std::string runtimeError) const
+{
+    DebugSnapshot snapshot;
+    snapshot.state=runtimeError.empty()?DebuggerState::Paused:DebuggerState::Exception;
+    snapshot.runtimeError=std::move(runtimeError);
+    snapshot.memory=memory_.statistics();
+    if(!frames_.empty())
+    {
+        const auto& top=frames_.back();
+        if(top.instructionPointer<bytecode_.instructions.size())
+        {
+            const auto& instruction=bytecode_.instructions[top.instructionPointer];
+            snapshot.instructionIndex=top.instructionPointer;snapshot.location=location(instruction);
+            snapshot.opcode=instruction.opcode;
+            for(const auto operand:instruction.operands)snapshot.operands.push_back(std::to_string(operand));
+            for(std::size_t i=0;i<top.instructionPointer;++i)
+                snapshot.instructionOffset+=14U+8U*bytecode_.instructions[i].operands.size();
+        }
+        else snapshot.location=lastLocation_;
+        const auto& topFunction=metadata(top.functionId,snapshot.location);
+        if(topFunction.qualifiedName<bytecode_.stringTable.size())snapshot.function=bytecode_.stringTable[topFunction.qualifiedName];
+    }
+    if(!snapshot.runtimeError.empty())snapshot.location=lastLocation_;
+    for(const auto& value:stack_.values())
+    {
+        try{snapshot.operandStack.push_back(stringify(value,snapshot.location));}
+        catch(...){snapshot.operandStack.push_back("<unavailable>");}
+    }
+    std::size_t visibleFrameIndex=0;
+    for(std::size_t reverse=frames_.size();reverse>0;--reverse)
+    {
+        const std::size_t vmIndex=reverse-1;const auto& frame=frames_[vmIndex];
+        const auto& fn=metadata(frame.functionId,snapshot.location);
+        if(fn.name<bytecode_.stringTable.size()&&bytecode_.stringTable[fn.name]=="__entry")continue;
+        DebugFrameSnapshot frameView;frameView.index=visibleFrameIndex++;frameView.functionId=frame.functionId;
+        if(fn.qualifiedName<bytecode_.stringTable.size())frameView.function=bytecode_.stringTable[fn.qualifiedName];
+        frameView.callSite=frame.callSite;
+        const std::size_t activeInstruction=(vmIndex==frames_.size()-1&&frame.instructionPointer<bytecode_.instructions.size())?
+            frame.instructionPointer:(frame.instructionPointer==0?0:frame.instructionPointer-1);
+        frameView.location=(vmIndex==frames_.size()-1&&!snapshot.runtimeError.empty())?lastLocation_:
+            (activeInstruction<bytecode_.instructions.size()?location(bytecode_.instructions[activeInstruction]):frame.callSite);
+        if(bytecode_.debugInfoEnabled&&frame.functionId<bytecode_.functionVariables.size())
+            for(const auto& variable:bytecode_.functionVariables[frame.functionId])
+            {
+                if(activeInstruction<variable.scopeStartInstruction||activeInstruction>=variable.scopeEndInstruction||variable.slot>=frame.locals.size())continue;
+                DebugValueSnapshot view;
+                view.name=variable.name<bytecode_.stringTable.size()?bytecode_.stringTable[variable.name]:"<invalid-name>";
+                view.type=variable.type<bytecode_.stringTable.size()?bytecode_.stringTable[variable.type]:"<unknown>";
+                view.scope=variable.isParameter?"parameter":variable.isReceiver?"receiver":"local";
+                const auto& value=frame.locals[variable.slot];
+                try{view.value=stringify(value,frameView.location);}catch(...){view.value="<invalid value>";}
+                if(value.isHeapReference())
+                {
+                    const auto reference=std::get<HeapReference>(value.storage());view.address="handle:"+std::to_string(reference.id);
+                    try{view.managed=memory_.get(reference.id).owner==AllocationOwner::Managed;}catch(...){view.address+=" (invalid/freed)";}
+                }
+                frameView.locals.push_back(std::move(view));
+            }
+        snapshot.callStack.push_back(std::move(frameView));
+    }
+    for(std::size_t i=0;i<bytecode_.globals.size()&&i<globals_.size();++i)
+    {
+        const auto& metadata=bytecode_.globals[i];DebugValueSnapshot view;
+        view.name=metadata.qualifiedName<bytecode_.stringTable.size()?bytecode_.stringTable[metadata.qualifiedName]:"<invalid-global>";
+        view.type=metadata.type<bytecode_.stringTable.size()?bytecode_.stringTable[metadata.type]:"<unknown>";
+        try{view.value=stringify(globals_[i],snapshot.location);}catch(...){view.value="<invalid value>";}
+        if(globals_[i].isHeapReference())
+        {const auto reference=std::get<HeapReference>(globals_[i].storage());view.address="handle:"+std::to_string(reference.id);try{view.managed=memory_.get(reference.id).owner==AllocationOwner::Managed;}catch(...){view.address+=" (invalid/freed)";}}
+        snapshot.globals.push_back(std::move(view));
+    }
+    for(const auto& allocation:memory_.activeAllocations())
+        snapshot.allocations.push_back({allocation.id,allocation.sizeBytes,allocation.type,allocation.elementCount,
+            allocation.owner,allocation.location});
+    return snapshot;
+}
+
+RuntimeValue VirtualMachine::evaluateDebugExpression(const std::string& expression,const std::size_t frameIndex) const
+{
+    if(!bytecode_.debugInfoEnabled)throw RuntimeError("Variable inspection is unavailable: this bytecode has no debug metadata.",lastLocation_);
+    std::size_t selectedVmFrame=SIZE_MAX,visibleFrame=0;
+    for(std::size_t reverse=frames_.size();reverse>0;--reverse)
+    {
+        const auto vmIndex=reverse-1;const auto& fn=metadata(frames_[vmIndex].functionId,lastLocation_);
+        if(fn.name<bytecode_.stringTable.size()&&bytecode_.stringTable[fn.name]=="__entry")continue;
+        if(visibleFrame++==frameIndex){selectedVmFrame=vmIndex;break;}
+    }
+    if(selectedVmFrame==SIZE_MAX)throw RuntimeError("Selected debugger frame does not exist.",lastLocation_);
+    const auto& frame=frames_[selectedVmFrame];
+    const std::size_t instruction=frame.instructionPointer;
+    const auto readIdentifier=[&](const std::string_view name)->RuntimeValue
+    {
+        if(frame.functionId<bytecode_.functionVariables.size())
+            for(auto it=bytecode_.functionVariables[frame.functionId].rbegin();it!=bytecode_.functionVariables[frame.functionId].rend();++it)
+                if(it->name<bytecode_.stringTable.size()&&bytecode_.stringTable[it->name]==name&&
+                   instruction>=it->scopeStartInstruction&&instruction<it->scopeEndInstruction&&it->slot<frame.locals.size())
+                    return frame.locals[it->slot];
+        for(std::size_t i=0;i<bytecode_.globals.size()&&i<globals_.size();++i)
+        {
+            const auto& global=bytecode_.globals[i];
+            if((global.name<bytecode_.stringTable.size()&&bytecode_.stringTable[global.name]==name)||
+               (global.qualifiedName<bytecode_.stringTable.size()&&bytecode_.stringTable[global.qualifiedName]==name))return globals_[i];
+        }
+        throw RuntimeError("Debugger expression variable '"+std::string(name)+"' was not found in the selected frame.",lastLocation_);
+    };
+    const auto readMember=[&](const RuntimeValue& target,const std::string_view member)->RuntimeValue
+    {
+        if(target.isNull())throw RuntimeError("Cannot read a member from null.",lastLocation_);
+        if(const auto* ref=std::get_if<HeapReference>(&target.storage()))
+        {
+            const auto& entry=heapEntry(target,ref->kind,lastLocation_);
+            if(ref->kind==HeapKind::Array&&member=="Length")return RuntimeValue(static_cast<std::int64_t>(std::get<std::vector<RuntimeValue>>(entry.contents).size()));
+            if(ref->kind==HeapKind::Object)
+            {
+                const auto& object=std::get<Object>(entry.contents);const auto& cls=bytecode_.classes.at(object.classId);
+                for(const auto& field:cls.fields)if(field.name<bytecode_.stringTable.size()&&bytecode_.stringTable[field.name]==member)
+                    return object.fields.at(field.index);
+            }
+            throw RuntimeError("Debugger member '"+std::string(member)+"' is unavailable on this value.",lastLocation_);
+        }
+        if(const auto* vector=std::get_if<VectorValue>(&target.storage()))
+        {
+            const std::string name(member);const auto index=name=="X"||name=="R"?0U:name=="Y"||name=="G"?1U:name=="Z"||name=="B"?2U:name=="W"||name=="A"?3U:UINT32_MAX;
+            if(index<vector->components.size())return RuntimeValue(vector->components[index]);
+        }
+        throw RuntimeError("Debugger member '"+std::string(member)+"' is unavailable on this value.",lastLocation_);
+    };
+    const auto readIndex=[&](const RuntimeValue& target,const RuntimeValue& indexValue)->RuntimeValue
+    {
+        const auto* ref=std::get_if<HeapReference>(&target.storage());const auto* index=std::get_if<std::int64_t>(&indexValue.storage());
+        if(!ref||ref->kind!=HeapKind::Array||!index||*index<0)throw RuntimeError("Debugger indexing requires an array and a non-negative integer.",lastLocation_);
+        const auto& entry=heapEntry(target,HeapKind::Array,lastLocation_);const auto& values=std::get<std::vector<RuntimeValue>>(entry.contents);
+        if(static_cast<std::uint64_t>(*index)>=values.size())throw RuntimeError("Debugger array index is out of bounds.",lastLocation_);
+        return values[static_cast<std::size_t>(*index)];
+    };
+    try{return ExpressionEvaluator::evaluate(expression,readIdentifier,readMember,readIndex);}
+    catch(const RuntimeError&){throw;}
+    catch(const std::exception& error){throw RuntimeError(std::string("Debugger expression error: ")+error.what(),lastLocation_);}
+}
+
+std::string VirtualMachine::formatDebugValue(const RuntimeValue& value) const
+{ return stringify(value,lastLocation_); }
 const FunctionMetadata& VirtualMachine::metadata(const std::uint32_t id,const SourceLocation& loc)const
 {
     if(id>=bytecode_.functions.size())throw RuntimeError("Invalid function ID.",loc);
@@ -253,7 +403,7 @@ void VirtualMachine::pushFrame(const std::uint32_t functionId,std::vector<Runtim
         throw RuntimeError("Function instruction range is invalid.",loc);
     CallFrame frame;frame.functionId=functionId;frame.instructionPointer=function.startInstruction;
     frame.returnInstructionPointer=frames_.empty()?0:frames_.back().instructionPointer;
-    frame.operandStackBase=operandBase;frame.locals.resize(function.localCount);
+    frame.operandStackBase=operandBase;frame.locals.resize(function.localCount);frame.callSite=loc;
     if(arguments.size()>frame.locals.size())throw RuntimeError("Function parameters exceed local slot metadata.",loc);
     for(std::size_t i=0;i<arguments.size();++i)frame.locals[i]=std::move(arguments[i]);
     frames_.push_back(std::move(frame));
@@ -263,6 +413,18 @@ void VirtualMachine::pollInputEvents(const SourceLocation& loc)
 {
     static_cast<void>(loc);
     inputManager_.update();
+    dispatchInputEvents(loc);
+}
+
+void VirtualMachine::pumpInputEvents(const SourceLocation& loc)
+{
+    inputManager_.pump();
+    dispatchInputEvents(loc);
+}
+
+void VirtualMachine::dispatchInputEvents(const SourceLocation& loc)
+{
+    static_cast<void>(loc);
     if(scrollCallbackId_!=NoFunction)
         for(const auto& event:inputManager_.takeScrollEvents())
             pendingCallbacks_.push_back({scrollCallbackId_,{
@@ -290,15 +452,35 @@ void VirtualMachine::invokeNative(const FunctionMetadata& function,std::vector<R
             if(arguments.size()!=2||!arguments[0].isNumber()||!arguments[1].isNumber())throw RuntimeError("Wm.Open expects width and height integers.",loc);
             const auto width=number(arguments[0],loc),height=number(arguments[1],loc);
             if(std::trunc(width)!=width||std::trunc(height)!=height||width>INT32_MAX||height>INT32_MAX||width<=0||height<=0)throw RuntimeError("Wm.Open dimensions must be positive integers.",loc);
-            if(!inputManager_.openWindow(static_cast<std::int32_t>(width),static_cast<std::int32_t>(height)))throw RuntimeError("Wm.Open requires an SDL2-enabled build.",loc);
+            if(!inputManager_.openWindow(static_cast<std::int32_t>(width),static_cast<std::int32_t>(height)))throw RuntimeError("Wm.Open could not create a window through the platform HDI.",loc);
             stack_.push(RuntimeValue(std::int64_t{1}),loc);return;
         }
         if(name=="isOpen")
         {
             if(!arguments.empty())throw RuntimeError("Wm.isOpen expects no arguments.",loc);
-            pollInputEvents(loc);
+            pumpInputEvents(loc);
             stack_.push(RuntimeValue(inputManager_.isWindowOpen()),loc);return;
         }
+        if(name=="Clear")
+        {
+            if(arguments.size()!=3)throw RuntimeError("Wm.Clear expects red, green, and blue values.",loc);
+            const auto color=[&](const RuntimeValue& value){const auto n=number(value,loc);if(std::trunc(n)!=n||n<0||n>255)throw RuntimeError("Wm drawing color components must be integers from 0 to 255.",loc);return static_cast<std::int32_t>(n);};
+            if(!inputManager_.clearWindow(color(arguments[0]),color(arguments[1]),color(arguments[2])))throw RuntimeError("Wm.Clear could not draw through the platform HDI.",loc);
+            return;
+        }
+        if(name=="FillRect")
+        {
+            if(arguments.size()!=7)throw RuntimeError("Wm.FillRect expects x, y, width, height, red, green, and blue.",loc);
+            const auto integer=[&](const RuntimeValue& value){const auto n=number(value,loc);if(std::trunc(n)!=n||n<INT32_MIN||n>INT32_MAX)throw RuntimeError("Wm.FillRect values must be integers.",loc);return static_cast<std::int32_t>(n);};
+            const auto x=integer(arguments[0]),y=integer(arguments[1]),width=integer(arguments[2]),height=integer(arguments[3]);
+            const auto red=integer(arguments[4]),green=integer(arguments[5]),blue=integer(arguments[6]);
+            if(!inputManager_.fillRect(x,y,width,height,red,green,blue))throw RuntimeError("Wm.FillRect could not draw; dimensions must be positive and colors must be from 0 to 255.",loc);
+            return;
+        }
+        if(name=="Present")
+        {if(!arguments.empty())throw RuntimeError("Wm.Present expects no arguments.",loc);inputManager_.presentWindow();return;}
+        if(name=="Delay")
+        {if(arguments.size()!=1||!arguments[0].isNumber())throw RuntimeError("Wm.Delay expects one integer in milliseconds.",loc);const auto n=number(arguments[0],loc);if(std::trunc(n)!=n||n<0||n>INT32_MAX)throw RuntimeError("Wm.Delay expects a non-negative integer in milliseconds.",loc);inputManager_.delay(static_cast<std::int32_t>(n));return;}
         if(name=="OnQuit")
         {
             if(arguments.size()!=1||!arguments[0].isNumber())throw RuntimeError("Wm.OnQuit expects an event handler reference.",loc);
@@ -706,6 +888,7 @@ RuntimeValue VirtualMachine::run()
     try
     {
         pushFrame(entry.id,{},0,{});
+        if(debugger_)debugger_->setState(DebuggerState::Running);
         while(!halted_)
         {
             if(activeEventCallbackId_==NoFunction&&!pendingCallbacks_.empty())
@@ -715,13 +898,52 @@ RuntimeValue VirtualMachine::run()
             const std::size_t end=static_cast<std::size_t>(fn.startInstruction)+fn.instructionCount;
             if(frame.instructionPointer<fn.startInstruction||frame.instructionPointer>=end)
                 throw RuntimeError("Instruction pointer left function range.",lastLocation_);
+            const auto& nextInstruction=bytecode_.instructions[frame.instructionPointer];
+            lastDebugPoint_={frame.instructionPointer,frames_.size(),frame.functionId,location(nextInstruction)};
+            if(debugger_&&debugger_->shouldPause(lastDebugPoint_,[this](const std::string& expression)
+            {
+                const auto value=evaluateDebugExpression(expression);
+                if(!value.isBoolean())throw RuntimeError("Conditional breakpoint expression must evaluate to bool.",lastLocation_);
+                return std::get<bool>(value.storage());
+            }))
+            {
+                const auto action=debugger_->pause(debugSnapshot(),lastDebugPoint_);
+                if(action==DebugAction::Stop||action==DebugAction::Restart)
+                {
+                    halted_=true;debuggerStop_=action==DebugAction::Stop;
+                    if(action==DebugAction::Stop)
+                    {frames_.clear();stack_.discardTo(0,lastLocation_);heap_.clear();}
+                    break;
+                }
+            }
             const Instruction& instruction=bytecode_.instructions[frame.instructionPointer++];
             lastLocation_=location(instruction);execute(instruction);
         }
     }
-    catch(const RuntimeError&){halted_=true;frames_.clear();stack_.discardTo(0,lastLocation_);heap_.clear();throw;}
-    catch(const std::exception& error){halted_=true;frames_.clear();stack_.discardTo(0,lastLocation_);heap_.clear();throw RuntimeError(std::string("VM runtime failure: ")+error.what(),lastLocation_);}
-    if(bytecode_.mmEnabled)collectGarbage(lastLocation_);
+    catch(const RuntimeError& error)
+    {
+        halted_=true;
+        if(debugger_)
+        {
+            auto snapshot=debugSnapshot(error.description());snapshot.state=DebuggerState::Exception;
+            static_cast<void>(debugger_->pause(snapshot,lastDebugPoint_));debugger_->setState(DebuggerState::Exception);
+        }
+        else {frames_.clear();stack_.discardTo(0,lastLocation_);heap_.clear();}
+        throw;
+    }
+    catch(const std::exception& error)
+    {
+        halted_=true;RuntimeError wrapped(std::string("VM runtime failure: ")+error.what(),lastLocation_);
+        if(debugger_)
+        {
+            auto snapshot=debugSnapshot(wrapped.description());snapshot.state=DebuggerState::Exception;
+            static_cast<void>(debugger_->pause(snapshot,lastDebugPoint_));debugger_->setState(DebuggerState::Exception);
+        }
+        else {frames_.clear();stack_.discardTo(0,lastLocation_);heap_.clear();}
+        throw wrapped;
+    }
+    if(bytecode_.mmEnabled&&!debuggerStop_)collectGarbage(lastLocation_);
+    if(debugger_&&!debugger_->restartRequested()&&!debuggerStop_)debugger_->setState(DebuggerState::Terminated);
     return result_;
 }
 }

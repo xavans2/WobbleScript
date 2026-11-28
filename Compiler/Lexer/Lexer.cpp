@@ -9,7 +9,8 @@ namespace wobble
 namespace
 {
 const std::unordered_map<std::string, TokenType> keywords{
-    {"namespace", TokenType::Namespace}, {"using", TokenType::Using}, {"class", TokenType::Class},
+    {"namespace", TokenType::Namespace}, {"using", TokenType::Using},
+    {"import", TokenType::Import}, {"as", TokenType::As}, {"class", TokenType::Class},
     {"func", TokenType::Func}, {"void", TokenType::Void},
     {"int", TokenType::Int}, {"float", TokenType::FloatType},
     {"double", TokenType::Double}, {"bool", TokenType::Bool},

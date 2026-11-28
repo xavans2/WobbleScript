@@ -3,6 +3,7 @@
 #include "../../Library/StandardLibrary.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <sstream>
 #include <utility>
 
@@ -70,20 +71,26 @@ SemanticResult SemanticAnalyzer::analyze(const Program& program)
         {
             if(const auto* usingDecl=dynamic_cast<const UsingDeclaration*>(declaration.get()))
             {
-                if(usingDecl->name!="Mm"&&usingDecl->name!="InputManager"&&usingDecl->name!="Wm")report("SEM7001","Unknown namespace import '"+usingDecl->name+"'.",usingDecl->location);
-                else if(!imported.insert(usingDecl->name).second)report("SEM7002","Duplicate namespace import '"+usingDecl->name+"'.",usingDecl->location);
+                if(usingDecl->name=="Mm"||usingDecl->name=="InputManager"||usingDecl->name=="Input"||usingDecl->name=="Wm"||usingDecl->name=="UI"||usingDecl->name=="Math"||usingDecl->name=="String")
+                    imported.insert(usingDecl->name);
             }
+            if(const auto* import=dynamic_cast<const ImportDeclaration*>(declaration.get()))
+            {const auto parts=splitQualifiedName(import->path);if(!parts.empty()&&(parts.front()=="Mm"||parts.front()=="InputManager"||parts.front()=="Input"||parts.front()=="Wm"||parts.front()=="UI"||parts.front()=="Math"||parts.front()=="String"))imported.insert(parts.front());}
             if(const auto* space=dynamic_cast<const NamespaceDeclaration*>(declaration.get()))self(self,space->declarations);
         }
     };
     validateImports(validateImports,program.declarations);
+    inputManagerImported_=inputManagerImported_||imported.contains("Input");
     wmImported_=imported.contains("Wm");
     registerBuiltins();
     registerMathBuiltins();
+    if(imported.contains("String"))
+    {Scope* stringScope=globalScope_->createChild(ScopeKind::Namespace,"String");Symbol ns;ns.name="String";ns.kind=SymbolKind::Namespace;ns.dataType="String";ns.location={"<builtin>",1,1};ns.associatedScope=stringScope;static_cast<void>(globalScope_->define(std::move(ns)));}
     if(mmImported_)registerMmBuiltins();
     if(inputManagerImported_)registerInputBuiltins();
-    if(imported.contains("Wm"))registerWmBuiltins();
+    if(imported.contains("Wm")||imported.contains("UI"))registerWmBuiltins();
     registerDeclarations(program.declarations, *globalScope_);
+    processImports(program.declarations);
     analyzeDeclarations(program.declarations, *globalScope_);
     currentScope_ = nullptr;
     return SemanticResult{std::move(errors_),std::move(warnings_)};
@@ -113,6 +120,7 @@ void SemanticAnalyzer::reset()
     mmImported_ = false;
     inputManagerImported_ = false;
     wmImported_ = false;
+    currentSourceFile_.clear();
     loopDepth_ = 0;
     errors_.clear();
     warnings_.clear();
@@ -128,6 +136,7 @@ bool SemanticAnalyzer::containsMmImport(const std::vector<std::unique_ptr<Declar
     for(const auto& declaration:declarations)if(declaration)
     {
         if(const auto* usingDecl=dynamic_cast<const UsingDeclaration*>(declaration.get());usingDecl&&usingDecl->name=="Mm")return true;
+        if(const auto* import=dynamic_cast<const ImportDeclaration*>(declaration.get());import&&import->path=="Mm")return true;
         if(const auto* space=dynamic_cast<const NamespaceDeclaration*>(declaration.get());space&&containsMmImport(space->declarations))return true;
     }
     return false;
@@ -138,6 +147,7 @@ bool SemanticAnalyzer::containsInputManagerImport(const std::vector<std::unique_
     for(const auto& declaration:declarations)if(declaration)
     {
         if(const auto* usingDecl=dynamic_cast<const UsingDeclaration*>(declaration.get());usingDecl&&usingDecl->name=="InputManager")return true;
+        if(const auto* import=dynamic_cast<const ImportDeclaration*>(declaration.get());import&&import->path=="InputManager")return true;
         if(const auto* space=dynamic_cast<const NamespaceDeclaration*>(declaration.get());space&&containsInputManagerImport(space->declarations))return true;
     }
     return false;
@@ -145,6 +155,10 @@ bool SemanticAnalyzer::containsInputManagerImport(const std::vector<std::unique_
 
 void SemanticAnalyzer::registerBuiltins()
 {
+    Scope* coreScope=globalScope_->createChild(ScopeKind::Namespace,"Core");
+    Symbol coreNamespace;coreNamespace.name="Core";coreNamespace.kind=SymbolKind::Namespace;
+    coreNamespace.dataType="Core";coreNamespace.location={"<builtin>",1,1};coreNamespace.associatedScope=coreScope;
+    static_cast<void>(globalScope_->define(std::move(coreNamespace)));
     for(const auto& entry:StandardLibrary::functions())
     {
         if(entry.module!="Core")continue;
@@ -156,6 +170,7 @@ void SemanticAnalyzer::registerBuiltins()
         for(std::size_t i=0;i<entry.parameterTypes.size();++i)
             symbol.parameters.push_back({"arg"+std::to_string(i),std::string(entry.parameterTypes[i]),{"<builtin>",1,1}});
         symbol.variadic = entry.variadic;
+        static_cast<void>(coreScope->define(symbol));
         static_cast<void>(globalScope_->define(std::move(symbol)));
     }
 }
@@ -291,6 +306,7 @@ void SemanticAnalyzer::registerClass(const ClassDeclaration& declaration, Scope&
     symbol.kind = SymbolKind::Class;
     symbol.dataType = declaration.name;
     symbol.location = declaration.location;
+    symbol.access = declaration.access;
     Symbol* classSymbol = parentScope.define(std::move(symbol));
     if (classSymbol == nullptr)
     {
@@ -403,7 +419,121 @@ void SemanticAnalyzer::analyzeDeclaration(const Declaration& declaration)
 
 void SemanticAnalyzer::analyzeUsing(const UsingDeclaration& declaration)
 {
-    static_cast<void>(declaration); // Import validation runs before symbol registration.
+    const auto first=splitQualifiedName(declaration.name).front();
+    if(first=="Core"||first=="Mm"||first=="Wm"||first=="UI"||first=="InputManager"||first=="Input"||first=="Math"||first=="String")return;
+    Scope* importedScope=findNamespace(declaration.name);
+    if(!importedScope)
+    {report("SEM7001","Namespace import target '"+declaration.name+"' was not found.",declaration.location);return;}
+    for(const Symbol& target:importedScope->localSymbols())
+    {
+        if(target.kind==SymbolKind::Namespace||target.access==AccessModifier::Private)continue;
+        Symbol alias=target;
+        if(currentScope_->lookupLocal(alias.name))
+        {report("E3004","Namespace import collides with existing symbol '"+alias.name+"'.",declaration.location);continue;}
+        static_cast<void>(currentScope_->define(std::move(alias)));
+    }
+}
+
+Scope* SemanticAnalyzer::findNamespace(const std::string& qualifiedName) const
+{
+    if(!globalScope_)return nullptr;
+    Scope* scope=globalScope_.get();
+    for(const auto& part:splitQualifiedName(qualifiedName))
+    {
+        Symbol* symbol=scope->lookupLocal(part);
+        if(!symbol||symbol->kind!=SymbolKind::Namespace||!symbol->associatedScope)return nullptr;
+        scope=symbol->associatedScope;
+    }
+    return scope;
+}
+
+void SemanticAnalyzer::processImports(const std::vector<std::unique_ptr<Declaration>>& declarations)
+{
+    std::unordered_set<std::string> seenImports,seenAliases;
+    const auto walk=[&](const auto& self,const std::vector<std::unique_ptr<Declaration>>& items)->void
+    {
+        for(const auto& item:items)if(item)
+        {
+            if(const auto* usingDecl=dynamic_cast<const UsingDeclaration*>(item.get()))
+            {
+                const std::string key=usingDecl->location.filename+"|using|"+usingDecl->name;
+                if(!seenImports.insert(key).second)report("E3004","Duplicate using directive '"+usingDecl->name+"'.",usingDecl->location);
+                else analyzeUsing(*usingDecl);
+            }
+            else if(const auto* import=dynamic_cast<const ImportDeclaration*>(item.get()))
+            {
+                const std::string key=import->location.filename+"|import|"+import->path+"|"+(import->alias?import->alias->name:"");
+                if(!seenImports.insert(key).second){report("E3004","Duplicate import '"+import->path+"'.",import->location);continue;}
+                std::string aliasName=import->alias?import->alias->name:"";
+                const auto importParts=splitQualifiedName(import->path);
+                const bool builtinTarget=import->targetKind==ImportTargetKind::Builtin||
+                    (!importParts.empty()&&(importParts.front()=="Core"||importParts.front()=="Math"||importParts.front()=="Mm"||
+                    importParts.front()=="Wm"||importParts.front()=="UI"||importParts.front()=="InputManager"||
+                    importParts.front()=="Input"||importParts.front()=="String"));
+                if(builtinTarget)
+                {
+                    if(aliasName.empty())continue;
+                    const auto& parts=importParts;
+                    if(parts.size()==1)
+                    {
+                        Scope* target=findNamespace(import->path);
+                        if(!target){report("E3002","Built-in namespace '"+import->path+"' is not registered.",import->location);continue;}
+                        Symbol binding;binding.name=aliasName;binding.kind=SymbolKind::Namespace;binding.dataType=aliasName;binding.location=import->location;binding.associatedScope=target;
+                        if(!seenAliases.insert(aliasName).second||globalScope_->lookupLocal(aliasName))report("E3005","Import alias '"+aliasName+"' conflicts with an existing name.",import->location);
+                        else static_cast<void>(globalScope_->define(std::move(binding)));
+                    }
+                    else
+                    {
+                        std::string owner;for(std::size_t i=0;i+1<parts.size();++i){if(!owner.empty())owner+='.';owner+=parts[i];}
+                        Scope* targetScope=findNamespace(owner);Symbol* target=targetScope?targetScope->lookupLocal(parts.back()):nullptr;
+                        if(!target){report("E3002","Built-in symbol '"+import->path+"' was not found.",import->location);continue;}
+                        Symbol binding=*target;binding.name=aliasName;
+                        if(!seenAliases.insert(aliasName).second||globalScope_->lookupLocal(aliasName))report("E3005","Import alias '"+aliasName+"' conflicts with an existing name.",import->location);
+                        else static_cast<void>(globalScope_->define(std::move(binding)));
+                    }
+                    continue;
+                }
+                const bool namespaceTarget=import->targetKind==ImportTargetKind::Module||import->targetKind==ImportTargetKind::Namespace;
+                if(namespaceTarget)
+                {
+                    if(aliasName.empty())continue;
+                    const std::string targetName=import->resolvedNamespace.empty()?import->resolvedModule:import->resolvedNamespace;
+                    Scope* target=findNamespace(targetName);
+                    if(!target){report("E3002","Imported namespace '"+targetName+"' was not found.",import->location);continue;}
+                    Symbol binding;binding.name=aliasName;binding.kind=SymbolKind::Namespace;binding.dataType=aliasName;binding.location=import->location;binding.associatedScope=target;
+                    if(!seenAliases.insert(aliasName).second||globalScope_->lookupLocal(aliasName))report("E3005","Import alias '"+aliasName+"' conflicts with an existing name.",import->location);
+                    else static_cast<void>(globalScope_->define(std::move(binding)));
+                    continue;
+                }
+                if(import->targetKind==ImportTargetKind::Symbol)
+                {
+                    const auto parts=splitQualifiedName(import->resolvedSymbol);if(parts.empty())continue;
+                    const std::string parentName=parts.size()==1?import->resolvedNamespace:import->resolvedNamespace+"."+[&](){std::string p;for(std::size_t i=0;i+1<parts.size();++i){if(!p.empty())p+='.';p+=parts[i];}return p;}();
+                    Scope* parent=findNamespace(parentName);
+                    if(!parent){report("E3002","Imported namespace '"+parentName+"' was not found.",import->location);continue;}
+                    Symbol* target=parent->lookupLocal(parts.back());
+                    if(!target){report("E3002","Imported symbol '"+import->resolvedSymbol+"' was not found in '"+parentName+"'.",import->location);continue;}
+                    if(target->access==AccessModifier::Private&&target->location.filename!=import->location.filename)
+                    {report("E3003","Private symbol '"+parts.back()+"' cannot be imported from another module.",import->location);continue;}
+                    aliasName=import->alias?import->alias->name:parts.back();
+                    Symbol binding=*target;binding.name=aliasName;binding.location=target->location;
+                    if(!seenAliases.insert(aliasName).second||globalScope_->lookupLocal(aliasName))report("E3005","Import alias '"+aliasName+"' conflicts with an existing name.",import->location);
+                    else static_cast<void>(globalScope_->define(std::move(binding)));
+                }
+            }
+            else if(const auto* ns=dynamic_cast<const NamespaceDeclaration*>(item.get()))self(self,ns->declarations);
+        }
+    };
+    walk(walk,declarations);
+}
+
+void SemanticAnalyzer::reportIfInaccessible(const Symbol* symbol,const SourceLocation& useLocation)
+{
+    if(!symbol||symbol->access!=AccessModifier::Private||symbol->location.filename.empty()||
+       symbol->location.filename=="<builtin>"||currentSourceFile_.empty())return;
+    const auto definition=std::filesystem::path(symbol->location.filename).lexically_normal();
+    const auto use=std::filesystem::path(currentSourceFile_).lexically_normal();
+    if(definition!=use)report("E3003","Private symbol '"+symbol->name+"' is not accessible from another module.",useLocation);
 }
 
 void SemanticAnalyzer::analyzeNamespace(const NamespaceDeclaration& declaration)
@@ -425,6 +555,7 @@ void SemanticAnalyzer::analyzeClass(const ClassDeclaration& declaration)
 
     Scope* previousScope = currentScope_;
     Scope* previousClass = currentClassScope_;
+    const std::string previousFile=currentSourceFile_;currentSourceFile_=declaration.location.filename;
     currentScope_ = found->second;
     currentClassScope_ = found->second;
     for (const auto& field : declaration.fields)
@@ -443,6 +574,7 @@ void SemanticAnalyzer::analyzeClass(const ClassDeclaration& declaration)
     }
     currentScope_ = previousScope;
     currentClassScope_ = previousClass;
+    currentSourceFile_=previousFile;
 }
 
 void SemanticAnalyzer::analyzeFunction(const FunctionDeclaration& declaration)
@@ -473,6 +605,7 @@ void SemanticAnalyzer::analyzeFunction(const FunctionDeclaration& declaration)
 
     Scope* previousScope = currentScope_;
     Symbol* previousFunction = currentFunction_;
+    const std::string previousFile=currentSourceFile_;currentSourceFile_=declaration.location.filename;
     std::size_t previousLoopDepth = loopDepth_;
     Scope* functionScope = currentScope_->createChild(ScopeKind::Function, declaration.name);
     currentScope_ = functionScope;
@@ -504,10 +637,12 @@ void SemanticAnalyzer::analyzeFunction(const FunctionDeclaration& declaration)
     currentScope_ = previousScope;
     currentFunction_ = previousFunction;
     loopDepth_ = previousLoopDepth;
+    currentSourceFile_=previousFile;
 }
 
 void SemanticAnalyzer::analyzeVariable(const VariableDeclaration& declaration)
 {
+    const std::string previousFile=currentSourceFile_;currentSourceFile_=declaration.location.filename;
     const bool validType = isValidType(declaration.type, false, declaration.location);
     Symbol* symbol = nullptr;
     const auto registered = variableSymbols_.find(&declaration);
@@ -553,6 +688,7 @@ void SemanticAnalyzer::analyzeVariable(const VariableDeclaration& declaration)
         }
     }
     static_cast<void>(symbol);
+    currentSourceFile_=previousFile;
 }
 
 void SemanticAnalyzer::checkInitializer(const VariableDeclaration& declaration,
@@ -850,6 +986,7 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeIdentifier(
         report("SEM1001", "Undefined variable '" + expression.name + "'.", expression.location);
         return {};
     }
+    reportIfInaccessible(symbol,expression.location);
     if (symbol->kind == SymbolKind::Namespace)
     {
         return ExpressionInfo{"<namespace>", symbol, symbol->associatedScope, false};
@@ -947,6 +1084,7 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeMemberAccess(
         report("SEM6002", "Member '" + expression.member + "' is private.",
                expression.location);
     }
+    else reportIfInaccessible(member,expression.location);
     return expressionInfo(member);
 }
 
@@ -1324,7 +1462,13 @@ Symbol* SemanticAnalyzer::lookupClassSymbol(const std::string& type) const
     }
     std::string base=TypeSystem::isArray(type)?TypeSystem::elementType(type):type;
     while(TypeSystem::isPointer(base))base=TypeSystem::pointerElementType(base);
-    Symbol* symbol = currentScope_->lookup(base);
+    const auto parts=splitQualifiedName(base);
+    Symbol* symbol=currentScope_->lookup(parts.front());
+    for(std::size_t i=1;i<parts.size();++i)
+    {
+        if(!symbol||symbol->kind!=SymbolKind::Namespace||!symbol->associatedScope)return nullptr;
+        symbol=symbol->associatedScope->lookupLocal(parts[i]);
+    }
     return symbol != nullptr && symbol->kind == SymbolKind::Class ? symbol : nullptr;
 }
 
@@ -1345,8 +1489,9 @@ bool SemanticAnalyzer::isValidType(const std::string& type, const bool allowVoid
     {
         return true;
     }
-    if (lookupClassSymbol(type) != nullptr)
+    if (Symbol* classSymbol=lookupClassSymbol(type))
     {
+        reportIfInaccessible(classSymbol,location);
         return true;
     }
     report("SEM1003", "Undefined type '" + type + "'.", location);

@@ -8,6 +8,35 @@
 **Runtime:** WVM (Wobble Virtual Machine)  
 **Status:** Initial Specification
 
+## Modules and project files
+
+Source files may declare namespaces and import other source files. Supported
+forms are `import Player;`, `import MathUtils.Clamp;`, `import MathUtils as
+Utils;`, `import Player.Character as Character;`, and `using Game.Entities;`.
+The resolver checks the importing file's directory first, followed by the
+project's `sourceDirectories`. Dotted import paths map to nested directories
+or dotted `.wbs` filenames; a trailing path segment may identify a public
+symbol in a module. Built-in namespaces such as `Math`, `Mm`, `Wm`, and
+`InputManager` do not need source files. Use `public` and `private` for
+declaration visibility; cross-file imports cannot access private declarations.
+
+A project is configured by a `project.wbsproj` JSON file. `name` and `entry`
+are required; `version`, `sourceDirectories`, `output`, `compiler`, and
+`dependencies` are optional. Source directories and output are relative to the
+project root. Compiler settings are scalar metadata currently; they do not
+change compilation behavior. Dependencies are module paths found in the source
+directories. `WobbleScript build <project-directory|project.wbsproj>` discovers
+all `.wbs` files in those directories and produces one WBC program. `compile`
+on one source file loads its import/using dependency closure. Import cycles are
+rejected with E3010. Module ASTs are de-duplicated per compilation; parsing is
+reused for repeated references within that compilation, and changed files are
+not reused when their size or modification time differs.
+
+The current project support does not download external packages, apply
+compiler settings, or emit unused-import/dependency warnings. A full visibility
+export table for enums is not available because enums are not yet part of the
+language AST.
+
 ---
 
 # 1. Introduction

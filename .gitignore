@@ -1,3 +1,9 @@
 build/
 cmake-build-*/
+out/
+dist/
+EditorSupport/vscode/node_modules/
+EditorSupport/vscode/out/
+EditorSupport/vscode/*.vsix
+*.sha256
 .DS_Store

@@ -44,7 +44,8 @@ void checkStringId(const Bytecode& code, const std::uint32_t id)
 
 void BytecodeWriter::write(const Bytecode& code, std::ostream& out)
 {
-    if (code.version != WbcFormatVersion) throw BytecodeError("Unsupported WBC version.");
+    if (code.version < WbcMinimumReadableVersion || code.version > WbcFormatVersion)
+        throw BytecodeError("Unsupported WBC version.");
     out.write("WBC\0", 4);
     writeU16(out, code.version);
     writeU16(out, code.mmEnabled ? 1U : 0U); // bit 0 enables optional Mm runtime support
@@ -144,6 +145,55 @@ void BytecodeWriter::write(const Bytecode& code, std::ostream& out)
             writeU64(out, static_cast<std::uint64_t>(operand));
         writeU32(out, instruction.line); writeU32(out, instruction.column);
         writeU32(out, instruction.sourceFile);
+    }
+    if (code.version >= 2)
+    {
+        writeU8(out, code.debugInfoEnabled ? 1U : 0U);
+        if (code.debugInfoEnabled)
+        {
+            if (code.debugModules.size() > UINT32_MAX) throw BytecodeError("Too many debug modules.");
+            writeU32(out, static_cast<std::uint32_t>(code.debugModules.size()));
+            for (const auto& module : code.debugModules)
+            {
+                checkStringId(code, module.name); checkStringId(code, module.nameSpace);
+                if (module.sourceFile != NoDebugString) checkStringId(code, module.sourceFile);
+                writeU32(out, module.name); writeU32(out, module.nameSpace); writeU32(out, module.sourceFile);
+            }
+            writeU32(out, static_cast<std::uint32_t>(code.globals.size()));
+            for (std::size_t i = 0; i < code.globals.size(); ++i)
+            {
+                const auto file = i < code.globalSourceFiles.size() ? code.globalSourceFiles[i] : NoDebugString;
+                const auto line = i < code.globalSourceLines.size() ? code.globalSourceLines[i] : 0;
+                const auto column = i < code.globalSourceColumns.size() ? code.globalSourceColumns[i] : 0;
+                if (file != NoDebugString) checkStringId(code, file);
+                writeU32(out, file); writeU32(out, line); writeU32(out, column);
+            }
+            writeU32(out, static_cast<std::uint32_t>(code.functions.size()));
+            for (std::size_t i = 0; i < code.functions.size(); ++i)
+            {
+                const auto file = i < code.functionSourceFiles.size() ? code.functionSourceFiles[i] : NoDebugString;
+                const auto line = i < code.functionSourceLines.size() ? code.functionSourceLines[i] : 0;
+                const auto column = i < code.functionSourceColumns.size() ? code.functionSourceColumns[i] : 0;
+                if (file != NoDebugString) checkStringId(code, file);
+                writeU32(out, file); writeU32(out, line); writeU32(out, column);
+                const auto* variables = i < code.functionVariables.size() ? &code.functionVariables[i] : nullptr;
+                const auto count = variables ? variables->size() : 0;
+                if (count > UINT32_MAX) throw BytecodeError("Too many debug variables.");
+                writeU32(out, static_cast<std::uint32_t>(count));
+                if (!variables) continue;
+                for (const auto& variable : *variables)
+                {
+                    checkStringId(code, variable.name); checkStringId(code, variable.type);
+                    if (variable.sourceFile != NoDebugString) checkStringId(code, variable.sourceFile);
+                    writeU32(out, variable.name); writeU32(out, variable.type); writeU32(out, variable.slot);
+                    writeU32(out, variable.scopeStartInstruction); writeU32(out, variable.scopeEndInstruction);
+                    writeU32(out, variable.sourceFile); writeU32(out, variable.declarationLine);
+                    writeU32(out, variable.declarationColumn); writeU32(out, variable.scopeId);
+                    writeU8(out, static_cast<std::uint8_t>((variable.isParameter ? 1U : 0U) |
+                        (variable.isReceiver ? 2U : 0U)));
+                }
+            }
+        }
     }
     requireGood(out);
 }

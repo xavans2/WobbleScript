@@ -61,6 +61,9 @@ private:
                              Scope& scope);
     void analyzeDeclaration(const Declaration& declaration);
     void analyzeUsing(const UsingDeclaration& declaration);
+    void processImports(const std::vector<std::unique_ptr<Declaration>>& declarations);
+    [[nodiscard]] Scope* findNamespace(const std::string& qualifiedName) const;
+    void reportIfInaccessible(const Symbol* symbol,const SourceLocation& useLocation);
     void analyzeNamespace(const NamespaceDeclaration& declaration);
     void analyzeClass(const ClassDeclaration& declaration);
     void analyzeFunction(const FunctionDeclaration& declaration);
@@ -114,5 +117,6 @@ private:
     bool mmImported_ = false;
     bool inputManagerImported_ = false;
     bool wmImported_ = false;
+    std::string currentSourceFile_;
 };
 } // namespace wobble

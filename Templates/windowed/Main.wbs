@@ -1,0 +1,23 @@
+using Wm;
+
+namespace Main
+{
+    class Program
+    {
+        void Main()
+        {
+            if (Wm.isAvailable)
+            {
+                Wm.Open(800, 600).Mode<Windowed>();
+                while (Wm.isOpen)
+                {
+                    // Process window events while the application is open.
+                }
+            }
+            else
+            {
+                warn("This WobbleScript build has no window backend.");
+            }
+        }
+    }
+}

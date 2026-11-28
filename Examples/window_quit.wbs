@@ -9,14 +9,15 @@ namespace Main
             if (Wm.isAvailable)
             {
                 Wm.Open(800, 600).Mode<Windowed>();
-                Wm.OnQuit()
-                {
-                    print("Window is closing");
-                }
+
 
                 while (Wm.isOpen)
                 {
                     // Wm.isOpen processes SDL events while checking the window.
+                }
+                Wm.OnQuit()
+                {
+                    print("Window is closing");
                 }
             }
         }

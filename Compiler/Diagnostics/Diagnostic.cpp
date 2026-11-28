@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <string_view>
 
 #ifdef _WIN32
 #include <io.h>
@@ -56,5 +57,30 @@ void writeDiagnostic(std::ostream& output,const DiagnosticSeverity severity,
                      const Diagnostic& diagnostic)
 {
     writeDiagnostic(output,severity,diagnostic.code,diagnostic.description,diagnostic.location);
+}
+
+void writeDiagnosticJson(std::ostream& output,const DiagnosticSeverity severity,
+                         const Diagnostic& diagnostic)
+{
+    const auto writeString=[&output](const std::string_view value)
+    {
+        output.put('"');
+        for(const unsigned char character:value)
+        {
+            switch(character)
+            {
+            case '"':output<<"\\\"";break;case '\\':output<<"\\\\";break;
+            case '\n':output<<"\\n";break;case '\r':output<<"\\r";break;case '\t':output<<"\\t";break;
+            default:if(character<0x20)output<<"\\u00"<<"0123456789abcdef"[character>>4U]<<"0123456789abcdef"[character&0x0fU];
+                   else output.put(static_cast<char>(character));
+            }
+        }
+        output.put('"');
+    };
+    output<<"{\"severity\":\""<<(severity==DiagnosticSeverity::Error?"error":"warning")<<"\",\"file\":";
+    writeString(diagnostic.location.filename);
+    output<<",\"line\":"<<diagnostic.location.line<<",\"column\":"<<diagnostic.location.column<<",\"message\":";
+    writeString(diagnostic.description);
+    output<<",\"code\":";writeString(diagnostic.code);output<<"}\n";
 }
 } // namespace wobble

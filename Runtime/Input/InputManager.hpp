@@ -20,6 +20,7 @@ public:
     InputManager& operator=(const InputManager&) = delete;
 
     // Call once at the beginning of each game frame to update edge states.
+    void pump();
     void update();
     [[nodiscard]] bool isPressed(std::int32_t keyCode) const;
     [[nodiscard]] bool wasPressedThisFrame(std::int32_t keyCode) const;
@@ -33,6 +34,12 @@ public:
     [[nodiscard]] bool takeQuitEvent() noexcept;
     [[nodiscard]] bool openWindow(std::int32_t width, std::int32_t height);
     [[nodiscard]] bool setWindowMode(std::int32_t mode);
+    [[nodiscard]] bool clearWindow(std::int32_t red, std::int32_t green, std::int32_t blue);
+    [[nodiscard]] bool fillRect(std::int32_t x, std::int32_t y, std::int32_t width,
+                                std::int32_t height, std::int32_t red,
+                                std::int32_t green, std::int32_t blue);
+    void presentWindow();
+    void delay(std::int32_t milliseconds);
     [[nodiscard]] std::vector<ScrollEvent> takeScrollEvents();
 
     // Event injection is used by embedded hosts and deterministic tests.

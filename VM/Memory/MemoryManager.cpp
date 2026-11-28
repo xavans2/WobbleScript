@@ -51,4 +51,11 @@ std::vector<std::uint64_t> MemoryManager::collect(const std::vector<RuntimeValue
     managedSinceCollection_=0;
     return swept;
 }
+
+std::vector<Allocation> MemoryManager::activeAllocations() const
+{
+    std::vector<Allocation> result;result.reserve(allocations_.size());
+    for(const auto& [_,allocation]:allocations_)result.push_back(allocation);
+    return result;
+}
 }

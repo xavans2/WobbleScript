@@ -1,27 +1,25 @@
-# WobbleScript support for VS Code and Cursor
+# WobbleScript for VS Code
 
-This extension adds `.wbs` language recognition, syntax highlighting, IntelliSense,
-comment commands, bracket matching, and automatic closing pairs. IntelliSense
-offers WobbleScript keywords, built-in types and functions, symbols found in the
-current file, class members after `.`, function signatures while typing calls,
-and hover details for known symbols and built-ins. It uses the syntax currently
-supported by the WobbleScript v0.1 lexer and semantic analyzer.
+Extension identifier: `wobblelabs.wobblescript`.
 
-The repository also configures a WobbleScript file icon for the `vscode-icons`
-file icon theme. The workspace settings point to the icon in
-`.vscode/vsicons-custom-icons`. After opening this workspace, run **Apply Icons
-Customization** once from the VS Code Command Palette to refresh the file icons.
+The extension registers `.wbs` files, syntax coloring, language configuration, snippets, the repository's IntelliSense providers, compiler diagnostics in Problems, SDK detection, and commands to run/check/compile/build/debug/clean/create projects. Compiler checks use the real `wobble check --json` output.
 
-## Try it from this repository
+## Install the extension
 
-1. Open the repository in VS Code or Cursor.
-2. Open the Run and Debug panel.
-3. Select **Run WobbleScript IntelliSense** and press **F5**.
-4. In the Extension Development Host window, open `Examples/hello.wbs`; type
-   `print(`, a function name, or `.` after an object to see suggestions.
+For local development, run `npm ci`, `npm run typecheck`, `npm run compile`, and `npm run package` from this folder. Install `wobblescript-0.1.0.vsix` through **Extensions: Install from VSIX...**. This package is unsigned and has not been published to the Marketplace. The package manifest is marked `UNLICENSED`; no project license has been selected.
 
-## Install for normal use
+Set `wobblescript.sdkPath` to the extracted SDK root or run **WobbleScript: Select SDK**. Automatic detection checks that setting, `WOBBLESCRIPT_HOME`, common user install folders, and PATH. The SDK is one combined `WobbleScript` executable; `compilerPath` and `runtimePath` can point to explicit CLI executables, but the runtime does not ship as a separate process. The extension never downloads or runs an installer.
 
-Package this folder as a VS Code extension with `vsce`, then install the
-generated `.vsix` using the editor's **Install from VSIX...** command. The same
-VSIX can be installed in Cursor from its Extensions panel.
+## Commands
+
+- **Run File** checks the open source file, then invokes the actual CLI/WVM in an integrated terminal.
+- **Check File** publishes compiler errors and warnings into Problems.
+- **Compile File** writes bytecode into `Build/`.
+- **Build Project** invokes the `.wbsproj` builder with the configured debug or release settings.
+- **Debug File** opens the existing interactive CLI debugger in a terminal.
+- **Create Project** asks for a parent directory, project name, and console/windowed/empty template.
+- **Select SDK**, **Locate SDK**, **Install SDK**, **Clean Project**, and **Open Documentation** provide SDK and project helpers.
+
+The debugger is not a VS Code Debug Adapter Protocol server: VS Code breakpoint, call-stack, and variable panels are not connected. Native `.exe`/`.app` bundling and `wobble format` are also not available; compiler outputs are WBC bytecode for a compatible WVM.
+
+To try language support from this repository, open the repo in VS Code, press F5, and select **Run WobbleScript IntelliSense**. In the Extension Development Host, open `Examples/hello.wbs` and try snippets such as `main`, `print`, and `if`.

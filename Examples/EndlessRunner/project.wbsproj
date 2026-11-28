@@ -1,0 +1,8 @@
+{
+  "name": "EndlessRunner",
+  "version": "1.0.0",
+  "entry": "Main.wbs",
+  "sourceDirectories": ["."],
+  "output": "Build/EndlessRunner.wbc",
+  "dependencies": []
+}

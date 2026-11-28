@@ -59,8 +59,9 @@ private:
     [[nodiscard]] std::unique_ptr<Declaration> parseDeclaration(
         AccessModifier access = AccessModifier::Default);
     [[nodiscard]] std::unique_ptr<UsingDeclaration> parseUsing();
+    [[nodiscard]] std::unique_ptr<ImportDeclaration> parseImport();
     [[nodiscard]] std::unique_ptr<NamespaceDeclaration> parseNamespace();
-    [[nodiscard]] std::unique_ptr<ClassDeclaration> parseClass();
+    [[nodiscard]] std::unique_ptr<ClassDeclaration> parseClass(AccessModifier access = AccessModifier::Default);
     [[nodiscard]] std::unique_ptr<Declaration> parseTypedDeclaration(
         AccessModifier access, bool allowVoid, bool isConstant = false);
     [[nodiscard]] std::unique_ptr<FunctionDeclaration> parseFunction(

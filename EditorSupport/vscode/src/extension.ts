@@ -1,0 +1,181 @@
+import * as vscode from 'vscode';
+import * as path from 'node:path';
+import * as fs from 'node:fs';
+import { execFile } from 'node:child_process';
+
+type JsonDiagnostic = { severity: 'error' | 'warning' | 'information'; file: string; line: number; column: number; message: string; code: string };
+const diagnostics = vscode.languages.createDiagnosticCollection('wobblescript');
+let activeContext: vscode.ExtensionContext;
+
+function setting<T>(key: string, fallback: T): T {
+  return vscode.workspace.getConfiguration('wobblescript').get<T>(key, fallback);
+}
+function executableName(): string { return process.platform === 'win32' ? 'WobbleScript.exe' : 'WobbleScript'; }
+function sdkCandidates(): string[] {
+  const roots: string[] = [];
+  const configured = setting<string>('sdkPath', '');
+  if (configured) roots.push(configured);
+  if (process.env.WOBBLESCRIPT_HOME) roots.push(process.env.WOBBLESCRIPT_HOME);
+  const home = process.env.HOME || process.env.USERPROFILE || '';
+  if (home) roots.push(path.join(home, 'WobbleScript-SDK'), path.join(home, '.local', 'share', 'wobblescript'));
+  if (process.env.ProgramFiles) roots.push(path.join(process.env.ProgramFiles, 'WobbleScript-SDK'));
+  roots.push('/usr/local/lib/wobblescript', '/opt/wobblescript', '/Applications/WobbleScript-SDK');
+  const extensionRoot = path.resolve(activeContext.extensionPath, '..', '..');
+  roots.push(extensionRoot);
+  return [...new Set(roots)];
+}
+function resolveExecutable(kind: 'compiler' | 'runtime' = 'compiler'): string | undefined {
+  const configured = setting<string>(kind === 'compiler' ? 'compilerPath' : 'runtimePath', '');
+  const sdk = setting<string>('sdkPath', '');
+  const autoDetect = setting('autoDetectSdk', true);
+  const names = process.platform === 'win32' ? ['WobbleScript.exe', 'wobble.exe'] : ['WobbleScript', 'wobble'];
+  const candidates = configured ? [configured] : [];
+  const roots = autoDetect ? (sdk ? [sdk, ...sdkCandidates()] : sdkCandidates()) : (sdk ? [sdk] : []);
+  for (const root of roots) {
+    for (const name of names) candidates.push(path.join(root, 'bin', name), path.join(root, name));
+  }
+  if (autoDetect) {
+    const fromPath = process.platform === 'win32' ? (process.env.PATH || '').split(';') : (process.env.PATH || '').split(':');
+    for (const directory of fromPath) for (const name of names) candidates.push(path.join(directory, name));
+  }
+  return candidates.find(candidate => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
+}
+async function requireSdk(): Promise<string | undefined> {
+  const exe = resolveExecutable();
+  if (exe) return exe;
+  const choice = await vscode.window.showErrorMessage('WobbleScript SDK was not found. Select an installed SDK or open the download page.', 'Locate SDK', 'Install SDK');
+  if (choice === 'Locate SDK') await vscode.commands.executeCommand('wobblescript.locateSdk');
+  if (choice === 'Install SDK') await vscode.commands.executeCommand('wobblescript.installSdk');
+  return undefined;
+}
+function execute(exe: string, args: string[], cwd?: string): Promise<{ stdout: string; stderr: string; code: number }> {
+  return new Promise(resolve => execFile(exe, args, { cwd, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
+    const code = error && 'code' in error && typeof error.code === 'number' ? error.code : (error ? 1 : 0);
+    resolve({ stdout: String(stdout), stderr: String(stderr), code });
+  }));
+}
+function targetFile(): vscode.TextDocument | undefined {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.document.languageId !== 'wobblescript') { void vscode.window.showWarningMessage('Open a .wbs file first.'); return undefined; }
+  return editor.document;
+}
+function parseDiagnostics(output: string, fallback: vscode.Uri): vscode.Diagnostic[] {
+  const result: vscode.Diagnostic[] = [];
+  for (const line of output.split(/\r?\n/)) {
+    if (!line.startsWith('{')) continue;
+    try {
+      const d = JSON.parse(line) as JsonDiagnostic;
+      if (!d.message || !d.file) continue;
+      const uri = path.isAbsolute(d.file) ? vscode.Uri.file(d.file) : vscode.Uri.file(path.resolve(vscode.workspace.getWorkspaceFolder(fallback)?.uri.fsPath || process.cwd(), d.file));
+      const range = new vscode.Range(Math.max(0, d.line - 1), Math.max(0, d.column - 1), Math.max(0, d.line - 1), Math.max(0, d.column));
+      const severity = d.severity === 'warning' ? vscode.DiagnosticSeverity.Warning : d.severity === 'information' ? vscode.DiagnosticSeverity.Information : vscode.DiagnosticSeverity.Error;
+      const item = new vscode.Diagnostic(range, d.message, severity);
+      item.code = d.code;
+      item.source = 'WobbleScript';
+      (item as vscode.Diagnostic & { targetUri?: vscode.Uri }).targetUri = uri;
+      if (uri.toString() === fallback.toString()) result.push(item);
+      else diagnostics.set(uri, [...(diagnostics.get(uri) || []), item]);
+    } catch { /* Ignore non-JSON compiler output. */ }
+  }
+  return result;
+}
+async function checkDocument(document: vscode.TextDocument): Promise<boolean> {
+  if (!setting('enableDiagnostics', true) || document.languageId !== 'wobblescript' || document.isUntitled) return true;
+  const exe = await requireSdk();
+  if (!exe) return false;
+  const result = await execute(exe, ['check', document.uri.fsPath, '--json'], vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath);
+  const parsed = parseDiagnostics(result.stderr + '\n' + result.stdout, document.uri);
+  diagnostics.set(document.uri, parsed);
+  return result.code === 0;
+}
+function terminal(name: string, cwd: string): vscode.Terminal {
+  const term = vscode.window.createTerminal({ name, cwd }); term.show(); return term;
+}
+function addCommand(context: vscode.ExtensionContext, id: string, callback: (...args: never[]) => unknown): void {
+  context.subscriptions.push(vscode.commands.registerCommand(id, callback));
+}
+
+export function activate(context: vscode.ExtensionContext): void {
+  activeContext = context;
+  context.subscriptions.push(diagnostics);
+  // Keep the existing grammar-aware, scope-sensitive completion and hover provider.
+  if (setting('enableAutocomplete', true)) {
+    try { require('../extension.js').activate(context); } catch { /* Syntax highlighting remains active if the provider cannot load. */ }
+  }
+  context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(document => { void checkDocument(document); }));
+  context.subscriptions.push(vscode.workspace.onDidSaveTextDocument(document => { void checkDocument(document); }));
+  context.subscriptions.push(vscode.workspace.onDidCloseTextDocument(document => diagnostics.delete(document.uri)));
+
+  addCommand(context, 'wobblescript.runFile', async () => {
+    const doc = targetFile(); if (!doc || !await doc.save()) return;
+    if (!await checkDocument(doc)) { vscode.window.showErrorMessage('WobbleScript check failed; see Problems.'); return; }
+    const exe = resolveExecutable('runtime') || await requireSdk(); if (!exe) return;
+    const term = terminal('WobbleScript Run', vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.fsPath || path.dirname(doc.uri.fsPath));
+    term.sendText(`${JSON.stringify(exe)} run ${JSON.stringify(doc.uri.fsPath)}`);
+  });
+  addCommand(context, 'wobblescript.compileFile', async () => {
+    const doc = targetFile(); if (!doc || !await doc.save()) return;
+    const exe = await requireSdk(); if (!exe) return;
+    const out = path.join(vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.fsPath || path.dirname(doc.uri.fsPath), 'Build', `${path.basename(doc.uri.fsPath, '.wbs')}.wbc`);
+    const result = await execute(exe, ['compile', doc.uri.fsPath, '-o', out, `-${setting('optimizationLevel', 'O0')}`], path.dirname(doc.uri.fsPath));
+    const channel = vscode.window.createOutputChannel('WobbleScript'); channel.append(result.stdout + result.stderr); channel.show();
+    if (result.code !== 0) await checkDocument(doc); else vscode.window.showInformationMessage(`Compiled to ${out}`);
+  });
+  addCommand(context, 'wobblescript.checkFile', async () => { const doc = targetFile(); if (doc) { const ok = await checkDocument(doc); if (ok) vscode.window.showInformationMessage('WobbleScript check passed.'); } });
+  addCommand(context, 'wobblescript.buildProject', async (uri?: vscode.Uri) => {
+    const selected = uri?.fsPath || vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (!selected) { vscode.window.showWarningMessage('Open a WobbleScript project folder first.'); return; }
+    const exe = await requireSdk(); if (!exe) return;
+    const term = terminal('WobbleScript Build', fs.statSync(selected).isDirectory() ? selected : path.dirname(selected));
+    term.sendText(`${JSON.stringify(exe)} build ${JSON.stringify(selected)} --${setting('defaultBuildConfiguration', 'debug')} -${setting('optimizationLevel', 'O0')}`);
+  });
+  addCommand(context, 'wobblescript.debugFile', async () => {
+    if (!setting('enableDebugging', true)) { vscode.window.showInformationMessage('CLI debugging is disabled in WobbleScript settings.'); return; }
+    const doc = targetFile(); if (!doc || !await doc.save()) return;
+    const exe = await requireSdk(); if (!exe) return;
+    const term = terminal('WobbleScript Debugger', path.dirname(doc.uri.fsPath));
+    term.sendText(`${JSON.stringify(exe)} debug ${JSON.stringify(doc.uri.fsPath)}`);
+    vscode.window.showInformationMessage('Started the interactive WobbleScript CLI debugger. VS Code DAP breakpoints are not available yet.');
+  });
+  addCommand(context, 'wobblescript.cleanProject', async (uri?: vscode.Uri) => {
+    const target = uri?.fsPath || vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || process.cwd();
+    const exe = await requireSdk(); if (!exe) return;
+    const result = await execute(exe, ['clean', target], path.dirname(target));
+    const channel = vscode.window.createOutputChannel('WobbleScript'); channel.append(result.stdout + result.stderr); channel.show();
+  });
+  addCommand(context, 'wobblescript.createProject', async () => {
+    const parent = await vscode.window.showOpenDialog({ canSelectFiles: false, canSelectFolders: true, canSelectMany: false, openLabel: 'Choose parent folder' });
+    if (!parent?.length) return;
+    const name = await vscode.window.showInputBox({ prompt: 'Project folder name', validateInput: value => value.trim() ? undefined : 'Enter a project name.' });
+    if (!name) return;
+    const template = await vscode.window.showQuickPick(['console', 'windowed', 'empty'], { placeHolder: 'Choose a project template' });
+    if (!template) return;
+    const exe = await requireSdk(); if (!exe) return;
+    const result = await execute(exe, ['new', name, '--template', template], parent[0].fsPath);
+    if (result.code) { vscode.window.showErrorMessage(result.stderr || 'Project creation failed.'); return; }
+    const folder = vscode.Uri.file(path.join(parent[0].fsPath, name));
+    const action = await vscode.window.showInformationMessage(result.stdout.trim(), 'Open Project');
+    if (action) await vscode.commands.executeCommand('vscode.openFolder', folder, true);
+  });
+  addCommand(context, 'wobblescript.selectSdk', async () => {
+    const picked = await vscode.window.showOpenDialog({ canSelectFiles: false, canSelectFolders: true, canSelectMany: false, openLabel: 'Select SDK root' });
+    if (picked?.[0]) await vscode.workspace.getConfiguration('wobblescript').update('sdkPath', picked[0].fsPath, vscode.ConfigurationTarget.Global);
+  });
+  addCommand(context, 'wobblescript.locateSdk', async () => {
+    const exe = resolveExecutable();
+    if (exe) vscode.window.showInformationMessage(`WobbleScript CLI found: ${exe}`);
+    else vscode.window.showWarningMessage('No WobbleScript SDK was found. Use Select SDK after installing the SDK.');
+  });
+  addCommand(context, 'wobblescript.installSdk', async () => {
+    const action = await vscode.window.showInformationMessage('Install the WobbleScript SDK manually, then select its folder. The extension will not download or run installers.', 'Open Releases', 'Select SDK');
+    if (action === 'Open Releases') await vscode.env.openExternal(vscode.Uri.parse('https://github.com/xavans2/WobbleScript/releases'));
+    if (action === 'Select SDK') await vscode.commands.executeCommand('wobblescript.selectSdk');
+  });
+  addCommand(context, 'wobblescript.openDocumentation', async () => {
+    const docs = vscode.Uri.file(path.resolve(context.extensionPath, '..', '..', 'Documentation', 'QUICKSTART.md'));
+    if (fs.existsSync(docs.fsPath)) await vscode.commands.executeCommand('vscode.open', docs);
+    else await vscode.env.openExternal(vscode.Uri.parse('https://github.com/xavans2/WobbleScript'));
+  });
+  if (setting('autoDetectSdk', true) && !resolveExecutable()) void vscode.window.showInformationMessage('WobbleScript SDK not detected. Select an SDK to enable run, build, and diagnostics.', 'Select SDK').then(choice => { if (choice) void vscode.commands.executeCommand('wobblescript.selectSdk'); });
+}
+export function deactivate(): void { diagnostics.dispose(); }

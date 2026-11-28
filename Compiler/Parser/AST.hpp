@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -39,10 +40,20 @@ struct Declaration : Statement
     using Statement::Statement;
 };
 
+struct ModuleDeclaration final : Node
+{
+    using Node::Node;
+    std::string name;
+    std::string filePath;
+    std::string nameSpace;
+    std::vector<std::string> dependencies;
+};
+
 struct Program final : Node
 {
     using Node::Node;
     std::vector<std::unique_ptr<Declaration>> declarations;
+    std::vector<std::unique_ptr<ModuleDeclaration>> modules;
 };
 
 enum class AccessModifier
@@ -65,6 +76,40 @@ struct UsingDeclaration final : Declaration
 {
     using Declaration::Declaration;
     std::string name;
+};
+
+struct ImportAlias final
+{
+    std::string name;
+};
+
+enum class ImportTargetKind { Unresolved, Module, Namespace, Symbol, Builtin };
+
+struct ImportDeclaration final : Declaration
+{
+    using Declaration::Declaration;
+    std::string path;
+    std::optional<ImportAlias> alias;
+    ImportTargetKind targetKind = ImportTargetKind::Unresolved;
+    std::string resolvedModule;
+    std::string resolvedNamespace;
+    std::string resolvedSymbol;
+    std::string resolvedFile;
+};
+
+struct NamespaceImport final : Node
+{
+    using Node::Node;
+    std::string path;
+    std::optional<ImportAlias> alias;
+};
+
+struct SymbolImport final : Node
+{
+    using Node::Node;
+    std::string module;
+    std::string symbol;
+    std::optional<ImportAlias> alias;
 };
 
 struct Parameter
@@ -100,6 +145,7 @@ struct ClassDeclaration final : Declaration
 {
     using Declaration::Declaration;
     std::string name;
+    AccessModifier access = AccessModifier::Default;
     std::vector<std::unique_ptr<VariableDeclaration>> fields;
     std::vector<std::unique_ptr<FunctionDeclaration>> methods;
 };

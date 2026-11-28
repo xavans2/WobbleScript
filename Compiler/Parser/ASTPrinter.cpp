@@ -41,6 +41,8 @@ std::string nodeLabel(const Node& node)
         return "NamespaceDeclaration (" + value->name + ")";
     if (const auto* value = dynamic_cast<const UsingDeclaration*>(&node))
         return "UsingDeclaration (" + value->name + ")";
+    if (const auto* value = dynamic_cast<const ImportDeclaration*>(&node))
+        return "ImportDeclaration (" + value->path + (value->alias?" as "+value->alias->name:"") + ")";
     if (const auto* value = dynamic_cast<const ClassDeclaration*>(&node))
         return "ClassDeclaration (" + value->name + ")";
     if (const auto* value = dynamic_cast<const FunctionDeclaration*>(&node))
@@ -109,6 +111,7 @@ std::vector<Child> childrenOf(const Node& node)
     }
     else if (const auto* value = dynamic_cast<const ClassDeclaration*>(&node))
     {
+        if(value->access!=AccessModifier::Default)addLeaf(std::string("Access: ")+accessModifierName(value->access));
         for (const auto& field : value->fields) addNode(nodeLabel(*field), field.get());
         for (const auto& method : value->methods) addNode(nodeLabel(*method), method.get());
     }
@@ -120,6 +123,10 @@ std::vector<Child> childrenOf(const Node& node)
         for (const Parameter& parameter : value->parameters)
             addLeaf("Parameter: " + parameter.type + " " + parameter.name);
         addNode("Body", value->body.get());
+    }
+    else if (const auto* value = dynamic_cast<const ImportDeclaration*>(&node))
+    {
+        addLeaf("Target: " + value->resolvedModule + (value->resolvedSymbol.empty()?"":"."+value->resolvedSymbol));
     }
     else if (const auto* value = dynamic_cast<const VariableDeclaration*>(&node))
     {

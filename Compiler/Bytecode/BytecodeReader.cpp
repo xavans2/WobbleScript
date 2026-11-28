@@ -63,7 +63,9 @@ Bytecode BytecodeReader::read(std::istream& in)
 
     Bytecode code;
     code.version = readU16(in);
-    if (code.version != WbcFormatVersion) throw BytecodeError("Unsupported WBC bytecode version.");
+    if (code.version < WbcMinimumReadableVersion || code.version > WbcFormatVersion)
+        throw BytecodeError("Unsupported WBC bytecode version.");
+    if (code.version == 1) code.debugInfoEnabled = false;
     const auto flags=readU16(in);if((flags&~std::uint16_t{1})!=0)throw BytecodeError("Unsupported WBC format flags.");
     code.mmEnabled=(flags&1U)!=0;
 
@@ -154,6 +156,55 @@ Bytecode BytecodeReader::read(std::istream& in)
         code.instructions.push_back(std::move(instruction));
     }
 
+    if (code.version >= 2)
+    {
+        const auto enabled = readU8(in);
+        if (enabled > 1) throw BytecodeError("Invalid debug metadata flag.");
+        code.debugInfoEnabled = enabled != 0;
+        if (code.debugInfoEnabled)
+        {
+            const auto modules = readCount(in, "debug module");
+            code.debugModules.reserve(modules);
+            for (std::uint32_t i = 0; i < modules; ++i)
+                code.debugModules.push_back({readU32(in), readU32(in), readU32(in)});
+            const auto globalsWithDebug = readCount(in, "global debug metadata");
+            if (globalsWithDebug != code.globals.size()) throw BytecodeError("Global debug metadata count mismatch.");
+            for (std::uint32_t i = 0; i < globalsWithDebug; ++i)
+            {
+                code.globalSourceFiles.push_back(readU32(in));
+                code.globalSourceLines.push_back(readU32(in));
+                code.globalSourceColumns.push_back(readU32(in));
+            }
+            const auto functionsWithDebug = readCount(in, "function debug metadata");
+            if (functionsWithDebug != code.functions.size()) throw BytecodeError("Function debug metadata count mismatch.");
+            code.functionSourceFiles.reserve(functionsWithDebug);
+            code.functionSourceLines.reserve(functionsWithDebug);
+            code.functionSourceColumns.reserve(functionsWithDebug);
+            code.functionVariables.resize(functionsWithDebug);
+            for (std::uint32_t i = 0; i < functionsWithDebug; ++i)
+            {
+                code.functionSourceFiles.push_back(readU32(in));
+                code.functionSourceLines.push_back(readU32(in));
+                code.functionSourceColumns.push_back(readU32(in));
+                const auto variables = readCount(in, "debug variable");
+                code.functionVariables[i].reserve(variables);
+                for (std::uint32_t v = 0; v < variables; ++v)
+                {
+                    DebugVariableMetadata variable;
+                    variable.name = readU32(in); variable.type = readU32(in); variable.slot = readU32(in);
+                    variable.scopeStartInstruction = readU32(in); variable.scopeEndInstruction = readU32(in);
+                    variable.sourceFile = readU32(in); variable.declarationLine = readU32(in);
+                    variable.declarationColumn = readU32(in); variable.scopeId = readU32(in);
+                    const auto variableFlags = readU8(in);
+                    if (variableFlags & ~std::uint8_t{3}) throw BytecodeError("Invalid debug variable flags.");
+                    variable.isParameter = (variableFlags & 1U) != 0;
+                    variable.isReceiver = (variableFlags & 2U) != 0;
+                    code.functionVariables[i].push_back(variable);
+                }
+            }
+        }
+    }
+
     for (const auto& global : code.globals)
     { validateStringId(code, global.name); validateStringId(code, global.qualifiedName); validateStringId(code, global.type); }
     for (const auto& cls : code.classes)
@@ -162,6 +213,25 @@ Bytecode BytecodeReader::read(std::istream& in)
             throw BytecodeError("WBC class ids are not contiguous.");
         validateStringId(code, cls.name); validateStringId(code, cls.qualifiedName);
         for (const auto& field : cls.fields) { validateStringId(code, field.name); validateStringId(code, field.type); }
+    }
+    if (code.debugInfoEnabled)
+    {
+        const auto validOptionalString = [&](const std::uint32_t id)
+        { if (id != NoDebugString) validateStringId(code, id); };
+        for (const auto& module : code.debugModules)
+        { validateStringId(code, module.name); validateStringId(code, module.nameSpace); validOptionalString(module.sourceFile); }
+        for (const auto id : code.globalSourceFiles) validOptionalString(id);
+        for (const auto id : code.functionSourceFiles) validOptionalString(id);
+        for (std::size_t i = 0; i < code.functionVariables.size(); ++i)
+            for (const auto& variable : code.functionVariables[i])
+            {
+                validateStringId(code, variable.name); validateStringId(code, variable.type);
+                validOptionalString(variable.sourceFile);
+                if (variable.slot >= code.functions[i].localCount ||
+                    variable.scopeStartInstruction > variable.scopeEndInstruction ||
+                    variable.scopeEndInstruction > code.instructions.size())
+                    throw BytecodeError("Invalid debug variable scope metadata.");
+            }
     }
     for (std::size_t functionIndex = 0; functionIndex < code.functions.size(); ++functionIndex)
     {

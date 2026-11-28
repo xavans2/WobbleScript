@@ -21,6 +21,7 @@ public:
         const std::vector<RuntimeValue>& roots,
         const std::function<std::vector<RuntimeValue>(std::uint64_t)>& children);
     [[nodiscard]] const MemoryStatistics& statistics() const noexcept { return stats_; }
+    [[nodiscard]] std::vector<Allocation> activeAllocations() const;
     [[nodiscard]] std::size_t objectCount() const noexcept { return stats_.managedObjectCount; }
     void setThreshold(std::size_t count) noexcept { threshold_ = count; }
 private:

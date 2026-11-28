@@ -11,6 +11,8 @@ enum class TokenType
     Identifier,
     Namespace,
     Using,
+    Import,
+    As,
     Class,
     Func,
     Void,

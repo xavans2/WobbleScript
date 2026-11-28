@@ -1,0 +1,28 @@
+namespace Main
+{
+    int Add(int left, int right)
+    {
+        int result = left + right;
+        return result;
+    }
+
+    class Program
+    {
+        void Main()
+        {
+            int[] scores = { 12, 18, 24 };
+            int total = 0;
+            for (int index = 0; index < scores.Length; index++)
+            {
+                total = Add(total, scores[index]);
+            }
+
+            if (total > 0)
+            {
+                int divisor = 0;
+                int result = total / divisor;
+                print(result);
+            }
+        }
+    }
+}

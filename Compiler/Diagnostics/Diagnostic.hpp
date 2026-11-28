@@ -25,4 +25,6 @@ void writeDiagnostic(std::ostream& output, DiagnosticSeverity severity,
                      const SourceLocation& location);
 void writeDiagnostic(std::ostream& output, DiagnosticSeverity severity,
                      const Diagnostic& diagnostic);
+void writeDiagnosticJson(std::ostream& output, DiagnosticSeverity severity,
+                         const Diagnostic& diagnostic);
 } // namespace wobble

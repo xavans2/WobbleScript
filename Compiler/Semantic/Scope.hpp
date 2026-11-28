@@ -32,6 +32,7 @@ public:
     [[nodiscard]] const Symbol* lookupLocal(const std::string& name) const noexcept;
     [[nodiscard]] Symbol* lookup(const std::string& name) noexcept;
     [[nodiscard]] const Symbol* lookup(const std::string& name) const noexcept;
+    [[nodiscard]] std::vector<Symbol> localSymbols() const;
 
     [[nodiscard]] Scope* findChild(ScopeKind kind, const std::string& name) noexcept;
     [[nodiscard]] Scope* createChild(ScopeKind kind, std::string name);

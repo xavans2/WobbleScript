@@ -46,6 +46,13 @@ const Symbol* Scope::lookup(const std::string& name) const noexcept
     return parent_ == nullptr ? nullptr : parent_->lookup(name);
 }
 
+std::vector<Symbol> Scope::localSymbols() const
+{
+    std::vector<Symbol> result;result.reserve(symbols_.size());
+    for(const auto& [_,symbol]:symbols_)result.push_back(symbol);
+    return result;
+}
+
 Scope* Scope::findChild(const ScopeKind kind, const std::string& name) noexcept
 {
     for (const auto& child : children_)
