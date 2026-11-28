@@ -27,6 +27,12 @@ Open `EditorSupport/vscode` in VS Code, run `npm install`, then `npm run compile
 
 The existing debugger is an interactive CLI debugger. This extension launches it in a terminal; DAP breakpoints and native VS Code call-stack integration are not implemented. `wobble format` and standalone `.exe`/`.app` bundling are also not implemented. `compile` and `build` output WBC bytecode that requires a compatible WVM.
 
+## Packages
+
+See the [package manager guide](PACKAGES.md) for local registry setup, package
+creation, dependency constraints, install/update/restore commands, package
+archives, and the current hosted-registry status.
+
 ## Build from source
 
 On a machine with CMake 3.20+, a C++20 compiler, and Ninja:

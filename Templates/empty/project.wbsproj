@@ -9,5 +9,5 @@
     "optimization": "O0",
     "debugInformation": true
   },
-  "dependencies": []
+  "dependencies": {}
 }

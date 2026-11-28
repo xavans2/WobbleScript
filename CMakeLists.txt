@@ -34,7 +34,7 @@ install(DIRECTORY Templates/ DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript/
 install(DIRECTORY Examples/ DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript/examples"
     PATTERN "Build" EXCLUDE PATTERN "build" EXCLUDE)
 install(DIRECTORY SDK/lib SDK/include SDK/licenses DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript")
-install(FILES README.md Documentation/QUICKSTART.md Documentation/PLATFORMS.md
+install(FILES README.md Documentation/QUICKSTART.md Documentation/PLATFORMS.md Documentation/PACKAGES.md
     Documentation/RELEASES.md Compiler/Bytecode/WBC_FORMAT.md
     VM/Debugger/README.md Compiler/Optimizer/README.md
     DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript/docs")

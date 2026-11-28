@@ -24,4 +24,12 @@ To show the `.wbs` file icon, choose **WobbleScript: Select File Icon Theme** an
 
 The debugger is not a VS Code Debug Adapter Protocol server: VS Code breakpoint, call-stack, and variable panels are not connected. The CLI `wobble format` command and native `.exe`/`.app` bundling are not available; compiler outputs are WBC bytecode for a compatible WVM. The editor's Format Document action only reindents braces and does not reflow statements.
 
+## Package commands
+
+The command palette includes package search, add/remove, update, list, check,
+and restore actions. These call the configured SDK CLI in the active project.
+Completion in the `.wbsproj` `dependencies` object uses packages already
+installed in the project. See [the package manager guide](../../Documentation/PACKAGES.md)
+for registry setup and current local-only registry support.
+
 To try language support from this repository, open the repo in VS Code, press F5, and select **Run WobbleScript IntelliSense**. In the Extension Development Host, open `Examples/hello.wbs` and try snippets such as `main`, `print`, and `if`.

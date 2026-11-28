@@ -15,17 +15,21 @@ namespace Main
             {
                 Wm.Open(640, 400).Mode<Windowed>();
 
-                int groundY = 330;
-                int playerX = 90;
-                int playerY = 280;
+                int groundY = 320;
+                int playerX = 88;
+                int playerY = 270;
                 int playerWidth = 34;
                 int playerHeight = 50;
-                int jumpTimer = 0;
+                int jumpVelocity = 0;
                 int obstacleX = 640;
                 int obstacleWidth = 26;
                 int obstacleHeight = 46;
                 int obstacleSpeed = 6;
+                int cloudX = 32;
+                int cloudX2 = 370;
+                int roadMarkX = 0;
                 int score = 0;
+                int scorePip = 0;
                 bool gameOver = false;
 
                 while (Wm.isOpen)
@@ -34,26 +38,23 @@ namespace Main
 
                     if (!gameOver)
                     {
-                        if (key(KeyCode.Space).wasPressedThisFrame && jumpTimer == 0)
+                        if (key(KeyCode.Space).wasPressedThisFrame && jumpVelocity == 0 && playerY == 270)
                         {
-                            jumpTimer = 1;
+                            jumpVelocity = -14;
                         }
 
-                        if (jumpTimer > 0)
+                        if (jumpVelocity != 0 || playerY < 270)
                         {
-                            if (jumpTimer <= 12)
+                            playerY = playerY + jumpVelocity;
+                            jumpVelocity = jumpVelocity + 1;
+                            if (jumpVelocity > 8)
                             {
-                                playerY = playerY - 8;
+                                jumpVelocity = 8;
                             }
-                            else
+                            if (playerY >= 270)
                             {
-                                playerY = playerY + 4;
-                            }
-                            jumpTimer = jumpTimer + 1;
-                            if (jumpTimer > 36)
-                            {
-                                jumpTimer = 0;
-                                playerY = 280;
+                                playerY = 270;
+                                jumpVelocity = 0;
                             }
                         }
 
@@ -68,6 +69,22 @@ namespace Main
                             }
                         }
 
+                        cloudX = cloudX - 1;
+                        cloudX2 = cloudX2 - 2;
+                        if (cloudX < -90)
+                        {
+                            cloudX = 650;
+                        }
+                        if (cloudX2 < -100)
+                        {
+                            cloudX2 = 680;
+                        }
+                        roadMarkX = roadMarkX - obstacleSpeed;
+                        if (roadMarkX < -70)
+                        {
+                            roadMarkX = roadMarkX + 140;
+                        }
+
                         if (obstacleX < playerX + playerWidth && obstacleX + obstacleWidth > playerX && playerY + playerHeight > groundY - obstacleHeight && playerY < groundY)
                         {
                             gameOver = true;
@@ -76,27 +93,94 @@ namespace Main
                     }
                     else if (key(KeyCode.Space).wasPressedThisFrame)
                     {
-                        playerY = 280;
-                        jumpTimer = 0;
+                        playerY = 270;
+                        jumpVelocity = 0;
                         obstacleX = 640;
                         obstacleSpeed = 6;
                         score = 0;
                         gameOver = false;
                     }
 
-                    Wm.Clear(135, 206, 235);
-                    Wm.FillRect(0, groundY, 640, 70, 70, 170, 80);
+                    // Sky, sun, soft clouds, and a distant city skyline.
+                    Wm.Clear(145, 213, 240);
+                    Wm.FillRect(510, 42, 54, 54, 255, 218, 105);
+                    Wm.FillRect(520, 52, 34, 34, 255, 232, 155);
+
+                    Wm.FillRect(cloudX, 68, 72, 18, 245, 250, 252);
+                    Wm.FillRect(cloudX + 14, 54, 38, 28, 245, 250, 252);
+                    Wm.FillRect(cloudX + 44, 61, 34, 22, 245, 250, 252);
+                    Wm.FillRect(cloudX2, 116, 58, 15, 235, 246, 250);
+                    Wm.FillRect(cloudX2 + 12, 105, 32, 22, 235, 246, 250);
+                    Wm.FillRect(cloudX2 + 37, 111, 29, 17, 235, 246, 250);
+
+                    Wm.FillRect(0, 230, 640, 50, 115, 184, 191);
+                    Wm.FillRect(0, 250, 640, 30, 99, 169, 180);
+                    Wm.FillRect(16, 214, 38, 66, 122, 174, 188);
+                    Wm.FillRect(62, 228, 52, 52, 108, 162, 178);
+                    Wm.FillRect(124, 202, 44, 78, 122, 174, 188);
+                    Wm.FillRect(178, 220, 60, 60, 108, 162, 178);
+                    Wm.FillRect(250, 208, 42, 72, 122, 174, 188);
+                    Wm.FillRect(302, 226, 54, 54, 108, 162, 178);
+                    Wm.FillRect(370, 198, 48, 82, 122, 174, 188);
+                    Wm.FillRect(428, 220, 64, 60, 108, 162, 178);
+                    Wm.FillRect(504, 208, 50, 72, 122, 174, 188);
+                    Wm.FillRect(564, 225, 60, 55, 108, 162, 178);
+
+                    // Grass verge and a road with scrolling lane markers.
+                    Wm.FillRect(0, 280, 640, 40, 91, 177, 94);
+                    Wm.FillRect(0, 280, 640, 7, 132, 205, 105);
+                    Wm.FillRect(0, groundY, 640, 80, 54, 62, 76);
+                    Wm.FillRect(0, groundY, 640, 5, 218, 224, 220);
+                    Wm.FillRect(roadMarkX, 358, 58, 7, 241, 207, 112);
+                    Wm.FillRect(roadMarkX + 140, 358, 58, 7, 241, 207, 112);
+                    Wm.FillRect(roadMarkX + 280, 358, 58, 7, 241, 207, 112);
+                    Wm.FillRect(roadMarkX + 420, 358, 58, 7, 241, 207, 112);
+                    Wm.FillRect(roadMarkX + 560, 358, 58, 7, 241, 207, 112);
+
+                    // Score panel and a compact score meter.
+                    Wm.FillRect(16, 14, 190, 48, 43, 62, 83);
+                    Wm.FillRect(22, 20, 178, 4, 101, 126, 145);
+                    Wm.FillRect(22, 30, 144, 18, 27, 42, 57);
                     if (score > 0)
                     {
-                        Wm.FillRect(20, 20, (score % 50 + 1) * 4, 12, 255, 220, 80);
+                        Wm.FillRect(26, 34, (score % 50 + 1) * 2, 10, 255, 211, 92);
                     }
-                    Wm.FillRect(playerX, playerY, playerWidth, playerHeight, 245, 90, 55);
-                    Wm.FillRect(obstacleX, groundY - obstacleHeight, obstacleWidth, obstacleHeight, 65, 55, 50);
+                    scorePip = 0;
+                    while (scorePip < score % 10)
+                    {
+                        Wm.FillRect(22 + scorePip * 17, 52, 10, 5, 255, 211, 92);
+                        scorePip = scorePip + 1;
+                    }
+
+                    // Player shadow and layered pixel character.
+                    Wm.FillRect(playerX + 3, groundY + 8, 32, 5, 42, 49, 58);
+                    Wm.FillRect(playerX - 2, playerY + 10, playerWidth + 4, playerHeight - 8, 88, 54, 48);
+                    Wm.FillRect(playerX, playerY + 8, playerWidth, playerHeight - 10, 239, 119, 70);
+                    Wm.FillRect(playerX + 7, playerY, 21, 20, 255, 194, 128);
+                    Wm.FillRect(playerX + 20, playerY + 6, 4, 5, 44, 49, 54);
+                    Wm.FillRect(playerX + 4, playerY + 24, 25, 5, 255, 174, 108);
+                    Wm.FillRect(playerX - 3, playerY + 40, 17, 10, 54, 62, 77);
+                    Wm.FillRect(playerX + 17, playerY + 40, 20, 10, 54, 62, 77);
+
+                    // A bright cactus obstacle with a dark outline.
+                    Wm.FillRect(obstacleX - 3, groundY - obstacleHeight - 3, obstacleWidth + 6, obstacleHeight + 3, 43, 77, 57);
+                    Wm.FillRect(obstacleX + 5, groundY - obstacleHeight + 3, 16, obstacleHeight - 3, 68, 161, 91);
+                    Wm.FillRect(obstacleX, groundY - obstacleHeight + 16, 8, 13, 68, 161, 91);
+                    Wm.FillRect(obstacleX + 18, groundY - obstacleHeight + 24, 8, 13, 68, 161, 91);
+                    Wm.FillRect(obstacleX + 10, groundY - obstacleHeight + 8, 3, 29, 122, 205, 112);
+                    Wm.FillRect(obstacleX + 2, groundY - obstacleHeight + 17, 4, 3, 122, 205, 112);
+                    Wm.FillRect(obstacleX + 20, groundY - obstacleHeight + 25, 4, 3, 122, 205, 112);
+
                     if (gameOver)
                     {
-                        Wm.FillRect(190, 140, 260, 18, 35, 35, 45);
-                        Wm.FillRect(230, 175, 180, 12, 35, 35, 45);
+                        Wm.FillRect(148, 126, 344, 132, 29, 43, 58);
+                        Wm.FillRect(160, 138, 320, 108, 48, 68, 83);
+                        Wm.FillRect(190, 157, 260, 10, 255, 211, 92);
+                        Wm.FillRect(210, 177, 220, 8, 231, 241, 242);
+                        Wm.FillRect(234, 201, 172, 22, 68, 161, 91);
+                        Wm.FillRect(246, 208, 148, 8, 122, 205, 112);
                     }
+
                     Wm.Present();
                     Wm.Delay(16);
                 }

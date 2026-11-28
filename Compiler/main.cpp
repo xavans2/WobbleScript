@@ -10,6 +10,7 @@
 #include "Optimizer/BytecodeOptimizer.hpp"
 #include "../VM/Debugger/DebuggerCLI.hpp"
 #include "Modules/ImportResolver.hpp"
+#include "Packages/PackageManager.hpp"
 #include "../VM/VM.hpp"
 #include "../Runtime/Input/InputManager.hpp"
 
@@ -24,6 +25,7 @@
 #include <string>
 #include <cstdlib>
 #include <sstream>
+#include <unordered_set>
 #include <vector>
 
 namespace
@@ -68,6 +70,7 @@ int usage(const char* exe)
              <<" debug <source.wbs|project-directory|program.wbc>\n       "<<exe
              <<" disassemble <input.wbc>\n       "<<exe<<" run <program.wbc|program.wbs|project-directory> [--memory-stats]\n       "<<exe
              <<" new <project-name> [--template console|windowed|empty]\n       "<<exe<<" doctor\n       "<<exe<<" clean [project-directory|project.wbsproj]\n       "<<exe<<" --version | --help\n";
+    std::cerr<<"       "<<exe<<" install|add|remove|update|restore|list|search|info|pack|publish|cache|check ...\n";
     return 2;
 }
 
@@ -331,6 +334,17 @@ int main(const int argc,char* argv[])
         if(argc==2&&(std::string(argv[1])=="--version"||std::string(argv[1])=="-v"))
         {std::cout<<"WobbleScript "<<WOBBLESCRIPT_VERSION<<"\n";return 0;}
         if(argc==2&&(std::string(argv[1])=="--help"||std::string(argv[1])=="-h"))return usage(argv[0])==2?0:0;
+        if(argc>=2)
+        {
+            const std::string command=argv[1];
+            static const std::unordered_set<std::string> packageCommands={"install","add","remove","update","restore","list","search","info","pack","publish","cache"};
+            if(packageCommands.contains(command)||(command=="check"&&argc==2)||(command=="new"&&argc>=3&&std::string(argv[2])=="package"))
+            {
+                std::vector<std::string> arguments;
+                for(int i=1;i<argc;++i)arguments.emplace_back(argv[i]);
+                return wobble::packages::PackageManager{}.run(arguments);
+            }
+        }
         if(argc>=2&&std::string(argv[1])=="doctor")return argc==2?doctor(argv[0]):usage(argv[0]);
         if(argc>=3&&std::string(argv[1])=="new")
         {

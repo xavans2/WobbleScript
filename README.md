@@ -37,6 +37,16 @@ snippets, IntelliSense, compiler diagnostics, SDK selection, and commands to
 run, check, compile, build, debug, clean, and create projects. The debugger opens the existing CLI
 debugger in a terminal; VS Code DAP breakpoints are not wired up yet.
 
+## Package manager
+
+The CLI supports SemVer package constraints, local registry search and
+publishing, per-project installs, a reproducible `wobble.lock`, package
+archives, and the global cache. Configure the local development registry with
+`WOBBLESCRIPT_REGISTRY=/path/to/registry`. Hosted registry transport is not
+available yet; see the [package manager guide](Documentation/PACKAGES.md) for
+the supported commands, archive format, security behavior, and registry
+protocol.
+
 ## Build on macOS with Clang
 
 Install CMake and the Xcode Command Line Tools, then build from the repository

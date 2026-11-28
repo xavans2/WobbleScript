@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wobblabs.dev/schemas/wbspkg.schema.json",
+  "title": "WobbleScript package manifest",
+  "type": "object",
+  "required": ["name", "version", "entry"],
+  "properties": {
+    "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"},
+    "version": {"type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"},
+    "description": {"type": "string"},
+    "author": {"type": "string"},
+    "license": {"type": "string"},
+    "documentation": {"type": "string", "format": "uri"},
+    "repository": {"type": "string"},
+    "entry": {"type": "string", "description": "Relative WobbleScript entry file."},
+    "wobbleVersion": {"type": "string", "description": "WobbleScript compiler version constraint."},
+    "dependencies": {"type": "object", "additionalProperties": {"type": "string"}},
+    "optionalDependencies": {"type": "object", "additionalProperties": {"type": "string"}},
+    "platforms": {"type": "array", "items": {"type": "string"}},
+    "files": {"type": "array", "items": {"type": "string"}},
+    "keywords": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": false
+}

@@ -51,7 +51,7 @@
           "dark": "./icons/wobblescript-file.png"
         }
       },
-      {"id":"json","extensions":[".wbsproj"]}
+      {"id":"json","extensions":[".wbsproj", ".wbspkg"]}
     ],
     "grammars": [
       {
@@ -77,6 +77,10 @@
       {
         "fileMatch": "*.wbsproj",
         "url": "./schemas/wbsproj.schema.json"
+      },
+      {
+        "fileMatch": "*.wbspkg",
+        "url": "./schemas/wbspkg.schema.json"
       }
     ],
     "commands": [
@@ -119,6 +123,34 @@
       {
         "command": "wobblescript.cleanProject",
         "title": "WobbleScript: Clean Project"
+      },
+      {
+        "command": "wobblescript.packageSearch",
+        "title": "WobbleScript: Search Packages"
+      },
+      {
+        "command": "wobblescript.packageInstall",
+        "title": "WobbleScript: Add Package"
+      },
+      {
+        "command": "wobblescript.packageRemove",
+        "title": "WobbleScript: Remove Package"
+      },
+      {
+        "command": "wobblescript.packageUpdate",
+        "title": "WobbleScript: Update Packages"
+      },
+      {
+        "command": "wobblescript.packageRestore",
+        "title": "WobbleScript: Restore Packages"
+      },
+      {
+        "command": "wobblescript.packageList",
+        "title": "WobbleScript: List Packages"
+      },
+      {
+        "command": "wobblescript.packageCheck",
+        "title": "WobbleScript: Check Package Dependencies"
       },
       {
         "command": "wobblescript.openDocumentation",

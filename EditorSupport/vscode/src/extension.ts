@@ -91,6 +91,24 @@ async function checkDocument(document: vscode.TextDocument): Promise<boolean> {
 function terminal(name: string, cwd: string): vscode.Terminal {
   const term = vscode.window.createTerminal({ name, cwd }); term.show(); return term;
 }
+function projectFolder(): string | undefined {
+  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (!workspace) return undefined;
+  return fs.existsSync(path.join(workspace, 'project.wbsproj')) ? workspace : undefined;
+}
+async function runPackageCommand(args: string[]): Promise<void> {
+  const root = projectFolder();
+  if (!root) { vscode.window.showWarningMessage('Open a folder containing project.wbsproj first.'); return; }
+  const exe = await requireSdk(); if (!exe) return;
+  const result = await execute(exe, args, root);
+  const output = vscode.window.createOutputChannel('WobbleScript Packages');
+  output.clear(); output.appendLine(`$ wobble ${args.join(' ')}`);
+  if (result.stdout) output.append(result.stdout);
+  if (result.stderr) output.append(result.stderr);
+  output.show(true);
+  if (result.code === 0) vscode.window.showInformationMessage('WobbleScript package command completed.');
+  else vscode.window.showErrorMessage('WobbleScript package command failed. See the WobbleScript Packages output.');
+}
 function addCommand(context: vscode.ExtensionContext, id: string, callback: (...args: never[]) => unknown): void {
   context.subscriptions.push(vscode.commands.registerCommand(id, callback));
 }
@@ -157,6 +175,84 @@ export function activate(context: vscode.ExtensionContext): void {
     const action = await vscode.window.showInformationMessage(result.stdout.trim(), 'Open Project');
     if (action) await vscode.commands.executeCommand('vscode.openFolder', folder, true);
   });
+  addCommand(context, 'wobblescript.packageSearch', async () => {
+    const query = await vscode.window.showInputBox({ prompt: 'Search the configured WobbleScript package registry', placeHolder: 'physics' });
+    if (query) await runPackageCommand(['search', query]);
+  });
+  addCommand(context, 'wobblescript.packageInstall', async (suggested?: string) => {
+    const spec = await vscode.window.showInputBox({ prompt: 'Package name and optional version constraint', placeHolder: 'Physics@^1.2.0', value: suggested || '' });
+    if (spec) await runPackageCommand(['add', spec]);
+  });
+  addCommand(context, 'wobblescript.packageRemove', async () => {
+    const root = projectFolder(); if (!root) { vscode.window.showWarningMessage('Open a WobbleScript project first.'); return; }
+    const exe = await requireSdk(); if (!exe) return;
+    const listed = await execute(exe, ['list'], root);
+    const names = listed.stdout.split(/\r?\n/).map(line => line.match(/^([A-Za-z0-9][A-Za-z0-9._-]*)@/)).filter(Boolean).map(match => match![1]);
+    if (!names.length) { vscode.window.showInformationMessage('This project has no installed packages.'); return; }
+    const selected = await vscode.window.showQuickPick(names, { placeHolder: 'Choose a package to remove' });
+    if (selected) await runPackageCommand(['remove', selected]);
+  });
+  addCommand(context, 'wobblescript.packageUpdate', async () => {
+    const choice = await vscode.window.showQuickPick(['Update all compatible packages', 'Update one package'], { placeHolder: 'Choose package update scope' });
+    if (!choice) return;
+    if (choice.startsWith('Update all')) { await runPackageCommand(['update']); return; }
+    const root = projectFolder(); if (!root) { vscode.window.showWarningMessage('Open a WobbleScript project first.'); return; }
+    const exe = await requireSdk(); if (!exe) return;
+    const listed = await execute(exe, ['list'], root);
+    const names = listed.stdout.split(/\r?\n/).map(line => line.match(/^([A-Za-z0-9][A-Za-z0-9._-]*)@/)).filter(Boolean).map(match => match![1]);
+    const selected = await vscode.window.showQuickPick(names, { placeHolder: 'Choose a direct package dependency' });
+    if (selected) await runPackageCommand(['update', selected]);
+  });
+  addCommand(context, 'wobblescript.packageRestore', async () => runPackageCommand(['restore']));
+  addCommand(context, 'wobblescript.packageList', async () => runPackageCommand(['list']));
+  addCommand(context, 'wobblescript.packageCheck', async () => runPackageCommand(['check']));
+  context.subscriptions.push(vscode.languages.registerCompletionItemProvider(
+    { language: 'json', scheme: 'file', pattern: '**/*.wbsproj' },
+    { provideCompletionItems(document, position) {
+      const before = document.getText(new vscode.Range(new vscode.Position(0, 0), position));
+      if (!/"dependencies"\s*:\s*\{[^}]*$/.test(before)) return [];
+      const root = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath;
+      if (!root) return [];
+      const installedRoot = path.join(root, 'packages');
+      const registryRoot = process.env.WOBBLESCRIPT_REGISTRY;
+      const packageRoots = [path.join(installedRoot), ...(registryRoot && !registryRoot.includes('://') ? [path.join(registryRoot, 'packages')] : [])];
+      const items: vscode.CompletionItem[] = [];
+      const candidates = new Map<string, string>();
+      for (const packages of packageRoots) {
+        if (!fs.existsSync(packages)) continue;
+        for (const name of fs.readdirSync(packages)) {
+          const versions = path.join(packages, name);
+          if (!fs.statSync(versions).isDirectory()) continue;
+          const installedVersions = fs.readdirSync(versions).filter(version => fs.statSync(path.join(versions, version)).isDirectory()).sort();
+          const version = installedVersions[installedVersions.length - 1];
+          if (version && (!candidates.has(name) || version.localeCompare(candidates.get(name)!, undefined, { numeric: true }) > 0)) candidates.set(name, version);
+        }
+      }
+      for (const [name, version] of candidates) {
+        const item = new vscode.CompletionItem(name, vscode.CompletionItemKind.Module);
+        item.detail = `Package ${name}@${version}`;
+        item.insertText = new vscode.SnippetString(`"${name}": "^${version}"`);
+        items.push(item);
+      }
+      return items;
+    } }, '"', ':', ',')
+  ));
+  context.subscriptions.push(vscode.languages.registerCodeActionsProvider(
+    { language: 'wobblescript', scheme: 'file' },
+    { provideCodeActions(_document, _range, codeContext) {
+      const actions: vscode.CodeAction[] = [];
+      for (const diagnostic of codeContext.diagnostics) {
+        const missing = diagnostic.message.match(/Module or import target '([A-Za-z0-9][A-Za-z0-9._-]*)' was not found/);
+        if (!missing) continue;
+        const action = new vscode.CodeAction(`Add package dependency ${missing[1]}`, vscode.CodeActionKind.QuickFix);
+        action.diagnostics = [diagnostic];
+        action.command = { title: action.title, command: 'wobblescript.packageInstall', arguments: [missing[1]] };
+        actions.push(action);
+      }
+      return actions;
+    } },
+    { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }
+  ));
   addCommand(context, 'wobblescript.selectSdk', async () => {
     const picked = await vscode.window.showOpenDialog({ canSelectFiles: false, canSelectFolders: true, canSelectMany: false, openLabel: 'Select SDK root' });
     if (picked?.[0]) await vscode.workspace.getConfiguration('wobblescript').update('sdkPath', picked[0].fsPath, vscode.ConfigurationTarget.Global);

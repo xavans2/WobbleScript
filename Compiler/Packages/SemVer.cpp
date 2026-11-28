@@ -90,6 +90,7 @@ bool wildcardToken(const std::string& token)
 
 std::optional<SemanticVersion> SemanticVersion::parse(const std::string_view text)
 {
+    if(text.starts_with('v')||text.starts_with('='))return std::nullopt;
     const auto parsed = parsePartial(std::string(text), false);
     if (!parsed) return std::nullopt;
     const auto validIdentifiers = [](std::string_view value, const bool prerelease)
@@ -153,16 +154,16 @@ std::optional<VersionConstraint> VersionConstraint::parse(const std::string_view
                 {
                     unsigned major = 0;
                     if (!numeric(parts[0], major)) { if (error) *error = "invalid wildcard constraint '" + token + "'"; return std::nullopt; }
-                    comparators.push_back({Comparator::Operation::GreaterEqual, {major, 0, 0}});
-                    comparators.push_back({Comparator::Operation::Less, {major + 1, 0, 0}});
+                    comparators.push_back({Comparator::Operation::GreaterEqual, {major, 0, 0, {}, {}}});
+                    comparators.push_back({Comparator::Operation::Less, {major + 1, 0, 0, {}, {}}});
                 }
                 else
                 {
                     unsigned major = 0, minor = 0;
                     if (parts.size() != 2 || !numeric(parts[0], major) || !numeric(parts[1], minor))
                     { if (error) *error = "invalid wildcard constraint '" + token + "'"; return std::nullopt; }
-                    comparators.push_back({Comparator::Operation::GreaterEqual, {major, minor, 0}});
-                    comparators.push_back({Comparator::Operation::Less, {major, minor + 1, 0}});
+                    comparators.push_back({Comparator::Operation::GreaterEqual, {major, minor, 0, {}, {}}});
+                    comparators.push_back({Comparator::Operation::Less, {major, minor + 1, 0, {}, {}}});
                 }
                 continue;
             }
@@ -180,7 +181,7 @@ std::optional<VersionConstraint> VersionConstraint::parse(const std::string_view
                 comparators.push_back({Comparator::Operation::GreaterEqual, *version});
                 SemanticVersion upper = *version;
                 upper.prerelease.clear(); upper.build.clear();
-                if (op == "~") { if (versionText.find('.', versionText.find('.') + 1) == std::string::npos) ++upper.major, upper.minor = 0; else ++upper.minor; }
+                if (op == "~") { if (std::count(versionText.begin(),versionText.end(),'.') == 0) ++upper.major, upper.minor = 0; else ++upper.minor; }
                 else if (version->major > 0) ++upper.major, upper.minor = 0, upper.patch = 0;
                 else if (version->minor > 0) ++upper.minor, upper.patch = 0;
                 else ++upper.patch;
@@ -208,6 +209,12 @@ bool VersionConstraint::accepts(const SemanticVersion& version) const
     for (const auto& alternative : alternatives_)
     {
         bool accepted = true;
+        if(!version.prerelease.empty())
+        {
+            const bool explicitlyReferenced=std::any_of(alternative.begin(),alternative.end(),[&](const Comparator& comparator)
+            {return !comparator.version.prerelease.empty()&&comparator.version.major==version.major&&comparator.version.minor==version.minor&&comparator.version.patch==version.patch;});
+            if(!explicitlyReferenced)continue;
+        }
         for (const auto& comparator : alternative)
         {
             const auto order = version.compare(comparator.version);

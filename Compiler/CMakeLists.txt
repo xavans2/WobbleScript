@@ -23,6 +23,13 @@ target_include_directories(wobble_modules PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Mo
 target_link_libraries(wobble_modules PUBLIC wobble_parser wobble_diagnostics)
 target_include_directories(wobble_diagnostics PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Diagnostics")
 
+add_library(wobble_packages
+    Packages/PackageManager.cpp
+    Packages/SemVer.cpp
+)
+target_include_directories(wobble_packages PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Packages")
+target_compile_definitions(wobble_packages PRIVATE WOBBLESCRIPT_VERSION="${PROJECT_VERSION}")
+
 add_library(wobble_standard_library
     ../Library/StandardLibrary.cpp
 )
@@ -93,12 +100,12 @@ else()
 endif()
 
 add_executable(WobbleScript main.cpp)
-target_link_libraries(WobbleScript PRIVATE wobble_vm wobble_optimizer)
+target_link_libraries(WobbleScript PRIVATE wobble_vm wobble_optimizer wobble_packages)
 target_compile_definitions(WobbleScript PRIVATE
     WOBBLESCRIPT_VERSION="${PROJECT_VERSION}"
     WOBBLESCRIPT_SOURCE_TEMPLATE_DIR="${PROJECT_SOURCE_DIR}/Templates")
 
-foreach(target wobble_lexer wobble_parser wobble_diagnostics wobble_modules wobble_standard_library wobble_gpu wobble_semantic wobble_bytecode wobble_optimizer wobble_vm WobbleScript)
+foreach(target wobble_lexer wobble_parser wobble_diagnostics wobble_modules wobble_packages wobble_standard_library wobble_gpu wobble_semantic wobble_bytecode wobble_optimizer wobble_vm WobbleScript)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /permissive-)
     else()

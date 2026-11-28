@@ -126,7 +126,12 @@ bool ImportResolver::readConfiguration(const std::filesystem::path& projectFile,
     configuration.output=output.value_or("Build/"+configuration.name+".wbc");
     for(const auto& directory:jsonArray(json,"sourceDirectories"))configuration.sourceDirectories.emplace_back(directory);
     if(configuration.sourceDirectories.empty())configuration.sourceDirectories.emplace_back(".");
-    configuration.dependencies=jsonArray(json,"dependencies");
+    configuration.dependencyConstraints=jsonObjectScalars(json,"dependencies");
+    if(!configuration.dependencyConstraints.empty())
+        for(const auto& [name,_]:configuration.dependencyConstraints)configuration.dependencies.push_back(name);
+    const auto moduleDependencies=jsonArray(json,"moduleDependencies");
+    if(!moduleDependencies.empty())configuration.dependencies.insert(configuration.dependencies.end(),moduleDependencies.begin(),moduleDependencies.end());
+    else if(configuration.dependencyConstraints.empty())configuration.dependencies=jsonArray(json,"dependencies");
     configuration.compilerSettings=jsonObjectScalars(json,"compiler");
     configuration.fromProjectFile=true;
     return true;
@@ -175,6 +180,49 @@ std::optional<ImportResolver::ResolvedImport> ImportResolver::resolvePath(
     const std::vector<std::filesystem::path>& roots,const bool allowSymbolTail) const
 {
     const auto parts=splitDotted(dottedPath);if(parts.empty())return std::nullopt;
+    // Installed packages use their manifest entry point and participate in the existing module graph.
+    if(!parts.front().empty())
+    {
+        std::set<std::string> packageParents;
+        auto parent=std::filesystem::path(normalizePath(importer)).parent_path();
+        for(unsigned depth=0;depth<8&&!parent.empty();++depth,parent=parent.parent_path())
+        {
+            parent=std::filesystem::path(normalizePath(parent));
+            if(!packageParents.insert(parent.generic_string()).second)continue;
+            const auto packageDirectory=parent/"packages"/parts.front();
+            std::error_code ec;
+            if(!std::filesystem::is_directory(packageDirectory,ec))continue;
+            std::string lockedVersion;
+            const auto lockFile=parent/"wobble.lock";
+            if(std::filesystem::is_regular_file(lockFile,ec))
+            {
+                std::ifstream lockInput(lockFile,std::ios::binary);const std::string lock{std::istreambuf_iterator<char>(lockInput),{}};
+                const auto escaped=std::regex_replace(parts.front(),std::regex(R"([.^$|()\[\]{}*+?\\])"),R"(\$&)");
+                const std::regex versionPattern("\\\""+escaped+"\\\"\\s*:\\s*\\{\\s*\\\"version\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
+                std::smatch versionMatch;if(std::regex_search(lock,versionMatch,versionPattern))lockedVersion=versionMatch[1].str();
+                else continue; // A project lock is authoritative; unlisted packages must not be loaded.
+            }
+            else continue; // Packages are only exposed to compilation through an explicit lock file.
+            for(const auto& version:std::filesystem::directory_iterator(packageDirectory,ec))
+            {
+                if(!version.is_directory())continue;
+                if(version.path().filename()!=lockedVersion)continue;
+                const std::vector<std::filesystem::path> manifests={version.path()/(parts.front()+".wbspkg"),version.path()/"package.wbspkg",version.path()/"manifest.wbspkg"};
+                for(const auto& manifest:manifests)
+                {
+                    if(!std::filesystem::is_regular_file(manifest,ec))continue;
+                    std::ifstream input(manifest,std::ios::binary);const std::string contents{std::istreambuf_iterator<char>(input),{}};
+                    const auto entry=jsonString(contents,"entry").value_or("src/"+parts.front()+".wbs");
+                    const auto entryPath=std::filesystem::path(entry);
+                    if(entryPath.is_absolute()||std::find(entryPath.begin(),entryPath.end(),"..")!=entryPath.end())continue;
+                    const auto source=version.path()/entryPath;
+                    if(!std::filesystem::is_regular_file(source,ec))continue;
+                    std::string symbol;for(std::size_t i=1;i<parts.size();++i){if(!symbol.empty())symbol+='.';symbol+=parts[i];}
+                    return ResolvedImport{std::filesystem::path(normalizePath(source)),parts.front(),symbol};
+                }
+            }
+        }
+    }
     std::vector<std::filesystem::path> searchRoots{importer.parent_path()};
     searchRoots.insert(searchRoots.end(),roots.begin(),roots.end());
     std::set<std::string> seenRoots;

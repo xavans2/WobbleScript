@@ -21,6 +21,7 @@ struct ProjectConfiguration
     std::filesystem::path output = "Build/program.wbc";
     std::unordered_map<std::string,std::string> compilerSettings;
     std::vector<std::string> dependencies;
+    std::unordered_map<std::string,std::string> dependencyConstraints;
     bool fromProjectFile = false;
 };
 
