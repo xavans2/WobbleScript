@@ -1,9 +1,38 @@
 # WobbleScript
 
-WobbleScript is a C#/C-style language under development by Wobblabs. The
-compiler currently contains a native C++20 lexer, recursive descent parser,
-AST, semantic analyzer, stack-based bytecode compiler, and Wobble Virtual
-Machine (WVM).
+WobbleScript is a C#/C-style language under development by Wobblabs. It has
+a native C++20 compiler, a versioned portable bytecode format, and the Wobble
+Virtual Machine (WVM). This repository also contains project templates, a
+debugger, an optimizer, runtime libraries, and VS Code support.
+
+## SDK downloads
+
+The SDK bundles below are local build artifacts in [`dist/`](dist/). They are
+not hosted on GitHub yet, so the links work in this checkout and will become
+public download links only after the files are uploaded to a release.
+
+| Platform                    | ZIP                                                       | TAR.GZ                                                       |
+| --------------------------- | --------------------------------------------------------- | ------------------------------------------------------------ |
+| macOS Intel (x64)           | [Download](dist/WobbleScript-SDK-0.1.0-Darwin-x86_64.zip) | [Download](dist/WobbleScript-SDK-0.1.0-Darwin-x86_64.tar.gz) |
+| macOS Apple Silicon (ARM64) | [Download](dist/WobbleScript-SDK-0.1.0-Darwin-arm64.zip)  | [Download](dist/WobbleScript-SDK-0.1.0-Darwin-arm64.tar.gz)  |
+
+Verify these files with the [SHA-256 checksums](dist/SHA256SUMS.txt). Windows
+and Linux SDK packages are configured to build in [GitHub Actions](.github/workflows/ci.yml),
+but do not exist as local downloads yet. See the [SDK quick start](Documentation/QUICKSTART.md)
+for installation and the current platform/runtime limitations.
+
+## VS Code extension
+
+Yes—the VS Code extension is implemented and packaged. Its identifier is
+`wobblelabs.wobblescript`.
+
+- [Installable VSIX package](EditorSupport/vscode/wobblescript-0.1.0.vsix)
+- [Extension source and setup guide](EditorSupport/vscode/README.md)
+
+The extension includes `.wbs` syntax highlighting, snippets, IntelliSense,
+compiler diagnostics, SDK selection, and commands to run, check, compile,
+build, debug, clean, and create projects. The debugger opens the existing CLI
+debugger in a terminal; VS Code DAP breakpoints are not wired up yet.
 
 ## Build on macOS with Clang
 
@@ -13,7 +42,12 @@ root:
 ```bash
 cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++
 cmake --build build
+ctest --test-dir build --output-on-failure
 ```
+
+For preset-based builds and SDK packages, use `cmake --preset
+macos-intel-release` on an Intel Mac or `cmake --preset macos-arm-release` on
+Apple Silicon. See [cross-platform build and installation notes](Documentation/PLATFORMS.md).
 
 The runtime's Hardware Device Interface (HDI) is the shared host boundary for
 `Wm` windows and `InputManager` events. Its current native backend uses SDL2;
@@ -133,8 +167,8 @@ cmake --build build --target GpuComputeExample
 See [`Examples/gpu_compute.cpp`](Examples/gpu_compute.cpp) for a complete
 compute-kernel example.
 
-The default output replaces `.wbs` with `.wbc`. WBC version 1's portable
-little-endian layout, stack effects, and calling convention are documented in
+The default output replaces `.wbs` with `.wbc`. WBC versions 1 and 2 use
+versioned, fixed-width, little-endian fields. The format, stack effects, and calling convention are documented in
 [`Compiler/Bytecode/WBC_FORMAT.md`](Compiler/Bytecode/WBC_FORMAT.md).
 The VM runtime model, memory handles, and supported opcodes are described in
 [`VM/README.md`](VM/README.md).
@@ -181,7 +215,7 @@ Run with `--memory-stats` to inspect heap usage:
 - `using Wm;` enables `Wm.isAvailable`, `Wm.Open(width, height).Mode<Windowed>()`, with
   `Fullscreen` and `Borderless` as the other modes. `UI.OnScroll(handler)`
   registers a `func void` handler with parameters `(int mouseX, int mouseY,
-  float scrollSpeed)`. Call `InputManager.Update()` in the frame loop to pump
+float scrollSpeed)`. Call `InputManager.Update()` in the frame loop to pump
   SDL events. `Wm.isOpen` pumps events and reports whether the window remains
   open, so it can drive a loop such as `while (Wm.isOpen) { ... }`.
   Check `Wm.isAvailable` before opening a window on builds where SDL2 is
@@ -207,15 +241,18 @@ or running. Color is enabled in terminals and can be disabled with `NO_COLOR`.
 
 ## VS Code and Cursor syntax highlighting
 
-Editor support for `.wbs` syntax highlighting is in
-[`EditorSupport/vscode`](EditorSupport/vscode/README.md). Open the repository in
-VS Code or Cursor and press **F5** with the **Run WobbleScript syntax
-highlighting** launch configuration selected to try it in an Extension
-Development Host.
-# SDK and editor tooling
+Editor support for `.wbs` is in [`EditorSupport/vscode`](EditorSupport/vscode/README.md).
+To try it from the repository, open the workspace in VS Code or Cursor and
+press **F5** with **Run WobbleScript IntelliSense** selected. To install the
+packaged extension instead, use **Extensions: Install from VSIX...** and choose
+the VSIX linked above. Set `wobblescript.sdkPath` to the extracted SDK folder
+to enable compiler-backed commands.
 
-WobbleScript uses CMake presets for native release/debug builds and CPack to create SDK archives. Start with [the quick-start guide](Documentation/QUICKSTART.md), review [supported platform configurations](Documentation/PLATFORMS.md), and see [local packaging/release steps](Documentation/RELEASES.md). `wobble doctor` reports the built CLI/runtime version and optional window backend.
+## Current distribution limits
 
-The VS Code extension source is in `EditorSupport/vscode`; its installable VSIX is built separately with `npm install`, `npm run compile`, and `npm run package` in that folder. The extension id is `wobblelabs.wobblescript`.
-
-Current limits: the CLI and VM are one executable; WBC applications still need a compatible WVM; DAP integration and `wobble format` are not implemented; Windows/macOS/Linux release archives must be built on their respective CI runners; and no project license, code signing, or notarization has been selected.
+The compiler and WVM are shipped together in one executable. Compiled `.wbc`
+programs need a compatible WVM; native `.exe`/`.app` bundling and
+`wobble format` are not implemented. SDL2 is optional, so a build without SDL2
+cannot open Wm windows. The SDK and extension have not been published, signed,
+or notarized, and the project license has not been selected. Review [packaging
+and release notes](Documentation/RELEASES.md) before redistributing anything.
