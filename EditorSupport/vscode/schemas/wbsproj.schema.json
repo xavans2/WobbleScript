@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wobblabs.dev/schemas/wbsproj.schema.json",
+  "title": "WobbleScript project",
+  "description": "Project settings accepted by the WobbleScript 0.1 CLI.",
+  "type": "object",
+  "required": ["name", "entry"],
+  "properties": {
+    "name": {"type":"string","minLength":1},
+    "version": {"type":"string","default":"26.0.1"},
+    "entry": {"type":"string","description":"Entry source file, relative to the project root."},
+    "sourceDirectories": {"type":"array","items":{"type":"string"},"default":["."]},
+    "output": {"type":"string","description":"Output WBC path, relative to the project root."},
+    "compiler": {"type":"object","additionalProperties":{"type":["string","number","boolean"]}},
+    "dependencies": {"type":"array","items":{"type":"string"}}
+  },
+  "additionalProperties": true
+}

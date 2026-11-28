@@ -1,16 +1,28 @@
 {
   "name": "wobblescript",
-  "displayName": "WobbleScript",
+  "displayName": "WobbleScript Essentials",
   "description": "WobbleScript language support, diagnostics, SDK tools, and project commands.",
-  "version": "0.1.0",
-  "publisher": "wobblelabs",
+  "version": "26.0.1",
+  "publisher": "Wobblabs",
   "license": "UNLICENSED",
-  "repository": { "type": "git", "url": "https://github.com/xavans2/WobbleScript.git", "directory": "EditorSupport/vscode" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xavans2/WobbleScript.git",
+    "directory": "EditorSupport/vscode"
+  },
   "icon": "icon.png",
   "main": "./out/extension.js",
-  "engines": { "vscode": "^1.80.0" },
-  "categories": ["Programming Languages", "Other"],
-  "activationEvents": ["onLanguage:wobblescript", "workspaceContains:*.wbsproj"],
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "activationEvents": [
+    "onLanguage:wobblescript",
+    "workspaceContains:*.wbsproj"
+  ],
   "scripts": {
     "compile": "tsc -p .",
     "typecheck": "tsc -p . --noEmit",
@@ -23,42 +35,198 @@
     "typescript": "^5.5.4"
   },
   "contributes": {
-    "languages": [{
-      "id": "wobblescript", "aliases": ["WobbleScript", "wobblescript"],
-      "extensions": [".wbs"], "configuration": "./language-configuration.json"
-    }],
-    "grammars": [{ "language": "wobblescript", "scopeName": "source.wbs", "path": "./syntaxes/wobblescript.tmLanguage.json" }],
-    "snippets": [{ "language": "wobblescript", "path": "./snippets/wobblescript.json" }],
-    "commands": [
-      {"command":"wobblescript.runFile","title":"WobbleScript: Run File"},
-      {"command":"wobblescript.compileFile","title":"WobbleScript: Compile File"},
-      {"command":"wobblescript.buildProject","title":"WobbleScript: Build Project"},
-      {"command":"wobblescript.checkFile","title":"WobbleScript: Check File"},
-      {"command":"wobblescript.createProject","title":"WobbleScript: Create Project"},
-      {"command":"wobblescript.selectSdk","title":"WobbleScript: Select SDK"},
-      {"command":"wobblescript.locateSdk","title":"WobbleScript: Locate SDK"},
-      {"command":"wobblescript.installSdk","title":"WobbleScript: Install SDK"},
-      {"command":"wobblescript.debugFile","title":"WobbleScript: Debug File"},
-      {"command":"wobblescript.cleanProject","title":"WobbleScript: Clean Project"},
-      {"command":"wobblescript.openDocumentation","title":"WobbleScript: Open Documentation"}
+    "languages": [
+      {
+        "id": "wobblescript",
+        "aliases": [
+          "WobbleScript",
+          "wobblescript"
+        ],
+        "extensions": [
+          ".wbs"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/wobblescript-file.png",
+          "dark": "./icons/wobblescript-file.png"
+        }
+      },
+      {"id":"json","extensions":[".wbsproj"]}
     ],
-    "configuration": {"title":"WobbleScript", "properties": {
-      "wobblescript.sdkPath":{"type":"string","default":"","description":"WobbleScript SDK root directory."},
-      "wobblescript.compilerPath":{"type":"string","default":"","description":"Optional path to the WobbleScript CLI executable."},
-      "wobblescript.runtimePath":{"type":"string","default":"","description":"Optional WobbleScript runtime/CLI executable path."},
-      "wobblescript.autoDetectSdk":{"type":"boolean","default":true},
-      "wobblescript.showRunButton":{"type":"boolean","default":true},
-      "wobblescript.defaultBuildConfiguration":{"type":"string","enum":["debug","release"],"default":"debug"},
-      "wobblescript.enableDiagnostics":{"type":"boolean","default":true},
-      "wobblescript.enableAutocomplete":{"type":"boolean","default":true},
-      "wobblescript.enableDebugging":{"type":"boolean","default":true},
-      "wobblescript.optimizationLevel":{"type":"string","enum":["O0","O1","O2","O3"],"default":"O0"}
-    }},
-    "menus": {
-      "editor/title": [{"command":"wobblescript.runFile","when":"editorLangId == wobblescript && config.wobblescript.showRunButton","group":"navigation"},{"command":"wobblescript.compileFile","when":"editorLangId == wobblescript","group":"navigation"}],
-      "editor/context": [{"command":"wobblescript.runFile","when":"editorLangId == wobblescript","group":"wobblescript@1"},{"command":"wobblescript.checkFile","when":"editorLangId == wobblescript","group":"wobblescript@2"}],
-      "explorer/context": [{"command":"wobblescript.buildProject","when":"resourceExtname == .wbsproj","group":"wobblescript@1"}]
+    "grammars": [
+      {
+        "language": "wobblescript",
+        "scopeName": "source.wbs",
+        "path": "./syntaxes/wobblescript.tmLanguage.json"
+      }
+    ],
+    "iconThemes": [
+      {
+        "id": "wobblescript-icons",
+        "label": "WobbleScript Icons",
+        "path": "./icons/wobblescript-icon-theme.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "wobblescript",
+        "path": "./snippets/wobblescript.json"
+      }
+    ],
+    "jsonValidation": [
+      {
+        "fileMatch": "*.wbsproj",
+        "url": "./schemas/wbsproj.schema.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "wobblescript.runFile",
+        "title": "WobbleScript: Run File"
+      },
+      {
+        "command": "wobblescript.compileFile",
+        "title": "WobbleScript: Compile File"
+      },
+      {
+        "command": "wobblescript.buildProject",
+        "title": "WobbleScript: Build Project"
+      },
+      {
+        "command": "wobblescript.checkFile",
+        "title": "WobbleScript: Check File"
+      },
+      {
+        "command": "wobblescript.createProject",
+        "title": "WobbleScript: Create Project"
+      },
+      {
+        "command": "wobblescript.selectSdk",
+        "title": "WobbleScript: Select SDK"
+      },
+      {
+        "command": "wobblescript.locateSdk",
+        "title": "WobbleScript: Locate SDK"
+      },
+      {
+        "command": "wobblescript.installSdk",
+        "title": "WobbleScript: Install SDK"
+      },
+      {
+        "command": "wobblescript.debugFile",
+        "title": "WobbleScript: Debug File"
+      },
+      {
+        "command": "wobblescript.cleanProject",
+        "title": "WobbleScript: Clean Project"
+      },
+      {
+        "command": "wobblescript.openDocumentation",
+        "title": "WobbleScript: Open Documentation"
+      },
+      {
+        "command": "wobblescript.selectIcons",
+        "title": "WobbleScript: Select File Icon Theme"
+      }
+    ],
+    "configuration": {
+      "title": "WobbleScript",
+      "properties": {
+        "wobblescript.sdkPath": {
+          "type": "string",
+          "default": "",
+          "description": "WobbleScript SDK root directory."
+        },
+        "wobblescript.compilerPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path to the WobbleScript CLI executable."
+        },
+        "wobblescript.runtimePath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional WobbleScript runtime/CLI executable path."
+        },
+        "wobblescript.autoDetectSdk": {
+          "type": "boolean",
+          "default": true
+        },
+        "wobblescript.showRunButton": {
+          "type": "boolean",
+          "default": true
+        },
+        "wobblescript.defaultBuildConfiguration": {
+          "type": "string",
+          "enum": [
+            "debug",
+            "release"
+          ],
+          "default": "debug"
+        },
+        "wobblescript.enableDiagnostics": {
+          "type": "boolean",
+          "default": true
+        },
+        "wobblescript.enableAutocomplete": {
+          "type": "boolean",
+          "default": true
+        },
+        "wobblescript.enableDebugging": {
+          "type": "boolean",
+          "default": true
+        },
+        "wobblescript.optimizationLevel": {
+          "type": "string",
+          "enum": [
+            "O0",
+            "O1",
+            "O2",
+            "O3"
+          ],
+          "default": "O0"
+        }
+      }
     },
-    "keybindings": [{"command":"wobblescript.runFile","key":"ctrl+f5","mac":"cmd+f5","when":"editorLangId == wobblescript"}]
+    "menus": {
+      "editor/title": [
+        {
+          "command": "wobblescript.runFile",
+          "when": "editorLangId == wobblescript && config.wobblescript.showRunButton",
+          "group": "navigation"
+        },
+        {
+          "command": "wobblescript.compileFile",
+          "when": "editorLangId == wobblescript",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "wobblescript.runFile",
+          "when": "editorLangId == wobblescript",
+          "group": "wobblescript@1"
+        },
+        {
+          "command": "wobblescript.checkFile",
+          "when": "editorLangId == wobblescript",
+          "group": "wobblescript@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "wobblescript.buildProject",
+          "when": "resourceExtname == .wbsproj",
+          "group": "wobblescript@1"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "wobblescript.runFile",
+        "key": "ctrl+f5",
+        "mac": "cmd+f5",
+        "when": "editorLangId == wobblescript"
+      }
+    ]
   }
 }

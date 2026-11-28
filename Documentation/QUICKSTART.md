@@ -23,7 +23,7 @@ To create a windowed template, use `wobble new MyWindow --template windowed`. It
 
 ## VS Code
 
-Open `EditorSupport/vscode` in VS Code, run `npm install`, then `npm run compile`. Package locally with `npm run package` (requires the development dependency install) and install the resulting `.vsix` using **Extensions: Install from VSIX**. The extension id is `wobblelabs.wobblescript`. Set `wobblescript.sdkPath` to the SDK root or run **WobbleScript: Select SDK**. Run/check/build commands use the real CLI; compiler JSON diagnostics appear in Problems.
+Open `EditorSupport/vscode` in VS Code, run `npm install`, then `npm run compile`. Package locally with `npm run package` (requires the development dependency install) and install the resulting `.vsix` using **Extensions: Install from VSIX**. The extension id is `wobblabs.wobblescript`. Set `wobblescript.sdkPath` to the SDK root or run **WobbleScript: Select SDK**. Run/check/build commands use the real CLI; compiler JSON diagnostics appear in Problems.
 
 The existing debugger is an interactive CLI debugger. This extension launches it in a terminal; DAP breakpoints and native VS Code call-stack integration are not implemented. `wobble format` and standalone `.exe`/`.app` bundling are also not implemented. `compile` and `build` output WBC bytecode that requires a compatible WVM.
 

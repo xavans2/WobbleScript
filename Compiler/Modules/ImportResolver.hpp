@@ -15,7 +15,7 @@ namespace wobble
 struct ProjectConfiguration
 {
     std::string name;
-    std::string version = "0.1.0";
+    std::string version = "26.0.1";
     std::filesystem::path entry;
     std::vector<std::filesystem::path> sourceDirectories;
     std::filesystem::path output = "Build/program.wbc";

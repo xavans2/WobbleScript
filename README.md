@@ -5,6 +5,9 @@ a native C++20 compiler, a versioned portable bytecode format, and the Wobble
 Virtual Machine (WVM). This repository also contains project templates, a
 debugger, an optimizer, runtime libraries, and VS Code support.
 
+WobbleScript releases use `year.major.minor` versions. For example, `26.0.1`
+means year 2026, major version 0, minor release 1.
+
 ## SDK downloads
 
 The SDK bundles below are local build artifacts in [`dist/`](dist/). They are
@@ -13,8 +16,8 @@ public download links only after the files are uploaded to a release.
 
 | Platform                    | ZIP                                                       | TAR.GZ                                                       |
 | --------------------------- | --------------------------------------------------------- | ------------------------------------------------------------ |
-| macOS Intel (x64)           | [Download](dist/WobbleScript-SDK-0.1.0-Darwin-x86_64.zip) | [Download](dist/WobbleScript-SDK-0.1.0-Darwin-x86_64.tar.gz) |
-| macOS Apple Silicon (ARM64) | [Download](dist/WobbleScript-SDK-0.1.0-Darwin-arm64.zip)  | [Download](dist/WobbleScript-SDK-0.1.0-Darwin-arm64.tar.gz)  |
+| macOS Intel (x64)           | [Download](dist/WobbleScript-SDK-26.0.1-Darwin-x86_64.zip) | [Download](dist/WobbleScript-SDK-26.0.1-Darwin-x86_64.tar.gz) |
+| macOS Apple Silicon (ARM64) | [Download](dist/WobbleScript-SDK-26.0.1-Darwin-arm64.zip)  | [Download](dist/WobbleScript-SDK-26.0.1-Darwin-arm64.tar.gz)  |
 
 Verify these files with the [SHA-256 checksums](dist/SHA256SUMS.txt). Windows
 and Linux SDK packages are configured to build in [GitHub Actions](.github/workflows/ci.yml),
@@ -24,14 +27,14 @@ for installation and the current platform/runtime limitations.
 ## VS Code extension
 
 Yes—the VS Code extension is implemented and packaged. Its identifier is
-`wobblelabs.wobblescript`.
+`wobblabs.wobblescript`.
 
-- [Installable VSIX package](EditorSupport/vscode/wobblescript-0.1.0.vsix)
+- [Installable VSIX package](EditorSupport/vscode/wobblescript-26.0.1.vsix)
 - [Extension source and setup guide](EditorSupport/vscode/README.md)
 
-The extension includes `.wbs` syntax highlighting, snippets, IntelliSense,
-compiler diagnostics, SDK selection, and commands to run, check, compile,
-build, debug, clean, and create projects. The debugger opens the existing CLI
+The extension includes `.wbs` syntax highlighting and a selectable file icon,
+snippets, IntelliSense, compiler diagnostics, SDK selection, and commands to
+run, check, compile, build, debug, clean, and create projects. The debugger opens the existing CLI
 debugger in a terminal; VS Code DAP breakpoints are not wired up yet.
 
 ## Build on macOS with Clang

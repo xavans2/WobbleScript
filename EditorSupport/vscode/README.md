@@ -1,14 +1,16 @@
 # WobbleScript for VS Code
 
-Extension identifier: `wobblelabs.wobblescript`.
+Extension identifier: `wobblabs.wobblescript`.
 
-The extension registers `.wbs` files, syntax coloring, language configuration, snippets, the repository's IntelliSense providers, compiler diagnostics in Problems, SDK detection, and commands to run/check/compile/build/debug/clean/create projects. Compiler checks use the real `wobble check --json` output.
+The extension registers `.wbs` files with syntax coloring, bracket/indent handling, snippets, IntelliSense, and compiler diagnostics in Problems. It also contributes a WobbleScript file icon theme, `.wbsproj` JSON validation/completion, workspace symbol completion, signature help, hover, go-to-definition, references, rename, document outline, folding, and a brace-based indentation formatter. SDK detection and commands run/check/compile/build/debug/clean/create projects. Compiler checks use the real `wobble check --json` output.
 
 ## Install the extension
 
-For local development, run `npm ci`, `npm run typecheck`, `npm run compile`, and `npm run package` from this folder. Install `wobblescript-0.1.0.vsix` through **Extensions: Install from VSIX...**. This package is unsigned and has not been published to the Marketplace. The package manifest is marked `UNLICENSED`; no project license has been selected.
+For local development, run `npm ci`, `npm run typecheck`, `npm run compile`, and `npm run package` from this folder. Install `wobblescript-26.0.1.vsix` through **Extensions: Install from VSIX...**. This package is unsigned and has not been published to the Marketplace. The package manifest is marked `UNLICENSED`; no project license has been selected.
 
 Set `wobblescript.sdkPath` to the extracted SDK root or run **WobbleScript: Select SDK**. Automatic detection checks that setting, `WOBBLESCRIPT_HOME`, common user install folders, and PATH. The SDK is one combined `WobbleScript` executable; `compilerPath` and `runtimePath` can point to explicit CLI executables, but the runtime does not ship as a separate process. The extension never downloads or runs an installer.
+
+To show the `.wbs` file icon, choose **WobbleScript: Select File Icon Theme** and select **WobbleScript Icons**. VS Code allows an extension to contribute an icon theme, but does not let an extension silently switch the user's global icon theme.
 
 ## Commands
 
@@ -20,6 +22,6 @@ Set `wobblescript.sdkPath` to the extracted SDK root or run **WobbleScript: Sele
 - **Create Project** asks for a parent directory, project name, and console/windowed/empty template.
 - **Select SDK**, **Locate SDK**, **Install SDK**, **Clean Project**, and **Open Documentation** provide SDK and project helpers.
 
-The debugger is not a VS Code Debug Adapter Protocol server: VS Code breakpoint, call-stack, and variable panels are not connected. Native `.exe`/`.app` bundling and `wobble format` are also not available; compiler outputs are WBC bytecode for a compatible WVM.
+The debugger is not a VS Code Debug Adapter Protocol server: VS Code breakpoint, call-stack, and variable panels are not connected. The CLI `wobble format` command and native `.exe`/`.app` bundling are not available; compiler outputs are WBC bytecode for a compatible WVM. The editor's Format Document action only reindents braces and does not reflow statements.
 
 To try language support from this repository, open the repo in VS Code, press F5, and select **Run WobbleScript IntelliSense**. In the Extension Development Host, open `Examples/hello.wbs` and try snippets such as `main`, `print`, and `if`.

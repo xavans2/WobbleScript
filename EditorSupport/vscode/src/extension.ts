@@ -176,6 +176,10 @@ export function activate(context: vscode.ExtensionContext): void {
     if (fs.existsSync(docs.fsPath)) await vscode.commands.executeCommand('vscode.open', docs);
     else await vscode.env.openExternal(vscode.Uri.parse('https://github.com/xavans2/WobbleScript'));
   });
+  addCommand(context, 'wobblescript.selectIcons', async () => {
+    await vscode.commands.executeCommand('workbench.action.selectIconTheme');
+    vscode.window.showInformationMessage('Choose “WobbleScript Icons” to show the .wbs file icon.');
+  });
   if (setting('autoDetectSdk', true) && !resolveExecutable()) void vscode.window.showInformationMessage('WobbleScript SDK not detected. Select an SDK to enable run, build, and diagnostics.', 'Select SDK').then(choice => { if (choice) void vscode.commands.executeCommand('wobblescript.selectSdk'); });
 }
 export function deactivate(): void { diagnostics.dispose(); }

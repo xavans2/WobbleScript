@@ -1,4 +1,15 @@
 {
+  "wordPattern": "[A-Za-z_][A-Za-z0-9_]*",
+  "indentationRules": {
+    "increaseIndentPattern": "^.*\\{[^}]*$",
+    "decreaseIndentPattern": "^\\s*\\}"
+  },
+  "folding": {
+    "markers": {
+      "start": "^\\s*//\\s*#?region\\b",
+      "end": "^\\s*//\\s*#?endregion\\b"
+    }
+  },
   "comments": {
     "lineComment": "//",
     "blockComment": ["/*", "*/"]
@@ -21,5 +32,20 @@
     ["(", ")"],
     ["\"", "\""],
     ["'", "'"]
+  ],
+  "onEnterRules": [
+    {
+      "beforeText": "^\\s*[^{}]*\\{[^{}]*$",
+      "afterText": "^\\s*\\}",
+      "action": {"indent":"indentOutdent"}
+    },
+    {
+      "beforeText": "^\\s*[^{}]*\\{[^{}]*$",
+      "action": {"indent":"indent"}
+    },
+    {
+      "beforeText": "^\\s*\\}",
+      "action": {"indent":"outdent"}
+    }
   ]
 }

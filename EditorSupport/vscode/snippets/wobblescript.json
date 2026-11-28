@@ -4,10 +4,17 @@
   "If statement": {"prefix":"if","body":["if (${1:condition})","{","    $0","}"],"description":"Conditional block"},
   "If else statement": {"prefix":"ifelse","body":["if (${1:condition})","{","    $2","}","else","{","    $0","}"],"description":"Conditional with an else block"},
   "While loop": {"prefix":"while","body":["while (${1:condition})","{","    $0","}"],"description":"While loop"},
+  "For loop": {"prefix":"for","body":["for (int ${1:index} = 0; ${1:index} < ${2:count}; ${1:index}++)","{","    $0","}"],"description":"C-style for loop"},
   "Function declaration": {"prefix":"func","body":["${1:void} ${2:FunctionName}(${3})","{","    $0","}"],"description":"Function declaration"},
   "Namespace": {"prefix":"namespace","body":["namespace ${1:Name}","{","    $0","}"],"description":"Namespace declaration"},
   "Class": {"prefix":"class","body":["class ${1:Name}","{","    $0","}"],"description":"Class declaration"},
   "Using namespace": {"prefix":"using","body":"using ${1:InputManager};$0","description":"Import a built-in or project namespace"},
   "Import module": {"prefix":"import","body":"import ${1:Module};$0","description":"Import a project module"},
+  "Math sine": {"prefix":"mathsin","body":"Math.Sin(${1:angle})$0","description":"Calculate a sine"},
+  "Math random": {"prefix":"mathrandom","body":"Math.Random()$0","description":"Generate a random value"},
+  "Math random range": {"prefix":"mathrange","body":"Math.RandomRange(${1:min}, ${2:max})$0","description":"Generate a random value in a range"},
+  "Input key state": {"prefix":"inputkey","body":["using InputManager;","","if (key(KeyCode.${1|Space,Enter,Escape,MouseLeft,GamepadA|}).isPressed)","{","    $0","}"],"description":"Check a keyboard, mouse, or gamepad key"},
+  "Vector2 value": {"prefix":"vector2","body":"Vector2(${1:x}, ${2:y})$0","description":"Create a Vector2 value"},
+  "Managed memory": {"prefix":"mm","body":["using Mm;","","Mm.collect();","print(Mm.getAllocatedBytes());$0"],"description":"Use the built-in memory manager"},
   "Wm window loop": {"prefix":"wm","body":["using Wm;","","namespace Main","{","    class Program","    {","        void Main()","        {","            if (Wm.isAvailable)","            {","                Wm.Open(${1:1280}, ${2:720}).Mode<Windowed>();","                while (Wm.isOpen)","                {","                    Wm.Present();","                    Wm.Delay(16);","                    $0","                }","            }","        }","    }","}"],"description":"Open and draw to a Wm window (SDL2-enabled SDK required)"}
 }

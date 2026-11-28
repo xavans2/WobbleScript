@@ -1,0 +1,9 @@
+{
+  "iconDefinitions": {
+    "_wobblescript": {"iconPath":"./wobblescript-file.png"}
+  },
+  "fileExtensions": {
+    "wbs":"_wobblescript",
+    "wbsproj":"_wobblescript"
+  }
+}
