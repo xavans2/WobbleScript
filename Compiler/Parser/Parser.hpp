@@ -58,6 +58,7 @@ private:
 
     [[nodiscard]] std::unique_ptr<Declaration> parseDeclaration(
         AccessModifier access = AccessModifier::Default);
+    [[nodiscard]] std::unique_ptr<UsingDeclaration> parseUsing();
     [[nodiscard]] std::unique_ptr<NamespaceDeclaration> parseNamespace();
     [[nodiscard]] std::unique_ptr<ClassDeclaration> parseClass();
     [[nodiscard]] std::unique_ptr<Declaration> parseTypedDeclaration(
@@ -76,6 +77,7 @@ private:
     [[nodiscard]] std::unique_ptr<Statement> parseWhileStatement();
     [[nodiscard]] std::unique_ptr<Statement> parseForStatement();
     [[nodiscard]] std::unique_ptr<Statement> parseReturnStatement();
+    [[nodiscard]] std::unique_ptr<Statement> parseDeleteStatement();
     [[nodiscard]] std::unique_ptr<Expression> parseArrayInitializer();
     void consumeSemicolon(const std::string& description);
 

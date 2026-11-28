@@ -36,6 +36,7 @@ private:
 
     void reset();
     void registerBuiltins();
+    void registerMmBuiltins();
     void registerDeclarations(const std::vector<std::unique_ptr<Declaration>>& declarations,
                              Scope& scope);
     void registerDeclaration(const Declaration& declaration, Scope& scope);
@@ -49,6 +50,7 @@ private:
     void analyzeDeclarations(const std::vector<std::unique_ptr<Declaration>>& declarations,
                              Scope& scope);
     void analyzeDeclaration(const Declaration& declaration);
+    void analyzeUsing(const UsingDeclaration& declaration);
     void analyzeNamespace(const NamespaceDeclaration& declaration);
     void analyzeClass(const ClassDeclaration& declaration);
     void analyzeFunction(const FunctionDeclaration& declaration);
@@ -82,6 +84,7 @@ private:
     void checkCondition(const Expression& expression, const std::string& context);
     void report(const std::string& code, const std::string& description,
                 const SourceLocation& location);
+    bool containsMmImport(const std::vector<std::unique_ptr<Declaration>>& declarations) const;
 
     std::unique_ptr<Scope> globalScope_;
     Scope* currentScope_ = nullptr;
@@ -94,5 +97,6 @@ private:
     std::unordered_map<const ClassDeclaration*, Scope*> classScopes_;
     std::unordered_map<const FunctionDeclaration*, Symbol*> functionSymbols_;
     std::unordered_map<const VariableDeclaration*, Symbol*> variableSymbols_;
+    bool mmImported_ = false;
 };
 } // namespace wobble

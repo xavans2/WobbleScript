@@ -9,6 +9,8 @@ class TypeSystem final
 {
 public:
     [[nodiscard]] static bool isArray(std::string_view type) noexcept;
+    [[nodiscard]] static bool isPointer(std::string_view type) noexcept;
+    [[nodiscard]] static std::string pointerElementType(std::string_view type);
     [[nodiscard]] static std::string elementType(std::string_view type);
     [[nodiscard]] static bool isBuiltin(std::string_view type, bool allowVoid = false) noexcept;
     [[nodiscard]] static bool isNumeric(std::string_view type) noexcept;

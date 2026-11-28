@@ -15,6 +15,7 @@ const char* tokenTypeName(const TokenType type) noexcept
     case TokenType::CharLiteral: return "CHAR";
     case TokenType::Identifier: return "IDENTIFIER";
     case TokenType::Namespace: return "NAMESPACE";
+    case TokenType::Using: return "USING";
     case TokenType::Class: return "CLASS";
     case TokenType::Func: return "FUNC";
     case TokenType::Void: return "VOID";
@@ -37,6 +38,7 @@ const char* tokenTypeName(const TokenType type) noexcept
     case TokenType::Public: return "PUBLIC";
     case TokenType::Private: return "PRIVATE";
     case TokenType::New: return "NEW";
+    case TokenType::Delete: return "DELETE";
     case TokenType::Plus: return "PLUS";
     case TokenType::Minus: return "MINUS";
     case TokenType::Multiply: return "MULTIPLY";
@@ -58,6 +60,7 @@ const char* tokenTypeName(const TokenType type) noexcept
     case TokenType::Not: return "NOT";
     case TokenType::Increment: return "INCREMENT";
     case TokenType::Decrement: return "DECREMENT";
+    case TokenType::Arrow: return "ARROW";
     case TokenType::LeftParen: return "LEFT_PAREN";
     case TokenType::RightParen: return "RIGHT_PAREN";
     case TokenType::LeftBrace: return "LEFT_BRACE";

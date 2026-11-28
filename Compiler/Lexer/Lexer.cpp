@@ -9,7 +9,7 @@ namespace wobble
 namespace
 {
 const std::unordered_map<std::string, TokenType> keywords{
-    {"namespace", TokenType::Namespace}, {"class", TokenType::Class},
+    {"namespace", TokenType::Namespace}, {"using", TokenType::Using}, {"class", TokenType::Class},
     {"func", TokenType::Func}, {"void", TokenType::Void},
     {"int", TokenType::Int}, {"float", TokenType::FloatType},
     {"double", TokenType::Double}, {"bool", TokenType::Bool},
@@ -20,7 +20,7 @@ const std::unordered_map<std::string, TokenType> keywords{
     {"for", TokenType::For}, {"break", TokenType::Break},
     {"continue", TokenType::Continue}, {"return", TokenType::Return},
     {"public", TokenType::Public}, {"private", TokenType::Private},
-    {"new", TokenType::New},
+    {"new", TokenType::New}, {"delete", TokenType::Delete},
 };
 
 const std::unordered_map<std::string, TokenType> twoCharacterTokens{
@@ -30,6 +30,7 @@ const std::unordered_map<std::string, TokenType> twoCharacterTokens{
     {">=", TokenType::GreaterEqual}, {"<=", TokenType::LessEqual},
     {"&&", TokenType::And}, {"||", TokenType::Or},
     {"++", TokenType::Increment}, {"--", TokenType::Decrement},
+    {"->", TokenType::Arrow},
 };
 
 bool isAsciiDigit(const char character) noexcept

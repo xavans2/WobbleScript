@@ -104,6 +104,9 @@ namespace Main {
         auto halted=simpleProgram({ins(wobble::Opcode::Halt),ins(wobble::Opcode::Pop)});
         wobble::VirtualMachine haltVm(std::move(halted));static_cast<void>(haltVm.run());
 
+        auto invalidOpcode=simpleProgram({ins(static_cast<wobble::Opcode>(255)),ins(wobble::Opcode::Return,{0})});
+        expectRuntimeError([&]{wobble::VirtualMachine vm(std::move(invalidOpcode));static_cast<void>(vm.run());},"Invalid opcode");
+
         const std::string nullObject=R"(namespace Main { class Item { public int value; public int read() { return value; } } class Program { void Main() { Item item; print(item.read()); } } })";
         expectRuntimeError([&]{static_cast<void>(execute(nullObject));},"Null reference");
 

@@ -61,6 +61,12 @@ struct NamespaceDeclaration final : Declaration
     std::vector<std::unique_ptr<Declaration>> declarations;
 };
 
+struct UsingDeclaration final : Declaration
+{
+    using Declaration::Declaration;
+    std::string name;
+};
+
 struct Parameter
 {
     SourceLocation location;
@@ -140,6 +146,12 @@ struct ReturnStatement final : Statement
     std::unique_ptr<Expression> value;
 };
 
+struct DeleteStatement final : Statement
+{
+    using Statement::Statement;
+    std::unique_ptr<Expression> target;
+};
+
 struct BreakStatement final : Statement
 {
     using Statement::Statement;
@@ -199,6 +211,7 @@ struct MemberAccessExpression final : Expression
     using Expression::Expression;
     std::unique_ptr<Expression> object;
     std::string member;
+    bool throughPointer = false;
 };
 
 struct ArrayAccessExpression final : Expression
@@ -213,6 +226,8 @@ struct NewExpression final : Expression
     using Expression::Expression;
     std::string typeName;
     std::vector<std::unique_ptr<Expression>> arguments;
+    bool pointerAllocation = false;
+    std::unique_ptr<Expression> arraySize;
 };
 
 struct ArrayInitializerExpression final : Expression

@@ -137,24 +137,15 @@ bool Parser::isTypedDeclarationStart() const noexcept
         return false;
     }
 
-    const std::size_t nextIndex = currentIndex_ + 1;
-    if (nextIndex >= tokens_.size())
-    {
-        return false;
-    }
-    if (tokens_[nextIndex].type == TokenType::Identifier)
-    {
-        return true;
-    }
-    return tokens_[nextIndex].type == TokenType::LeftBracket &&
-           nextIndex + 2 < tokens_.size() &&
-           tokens_[nextIndex + 1].type == TokenType::RightBracket &&
-           tokens_[nextIndex + 2].type == TokenType::Identifier;
+    std::size_t index=currentIndex_+1;
+    if(index<tokens_.size()&&tokens_[index].type==TokenType::LeftBracket&&index+1<tokens_.size()&&tokens_[index+1].type==TokenType::RightBracket)index+=2;
+    while(index<tokens_.size()&&tokens_[index].type==TokenType::Multiply)++index;
+    return index<tokens_.size()&&tokens_[index].type==TokenType::Identifier;
 }
 
 bool Parser::isDeclarationStart() const noexcept
 {
-    return current().type == TokenType::Namespace || current().type == TokenType::Class ||
+    return current().type == TokenType::Using || current().type == TokenType::Namespace || current().type == TokenType::Class ||
            current().type == TokenType::Func || current().type == TokenType::Const ||
            isTypedDeclarationStart();
 }
@@ -178,12 +169,14 @@ bool Parser::isStatementStart() const noexcept
     case TokenType::True:
     case TokenType::False:
     case TokenType::New:
+    case TokenType::Delete:
     case TokenType::LeftParen:
     case TokenType::Not:
     case TokenType::Minus:
     case TokenType::Plus:
     case TokenType::Increment:
     case TokenType::Decrement:
+    case TokenType::Multiply:
         return true;
     default:
         return isDeclarationStart();
@@ -234,6 +227,7 @@ void Parser::synchronize(const bool stopAtRightBrace)
 
 std::unique_ptr<Declaration> Parser::parseDeclaration(const AccessModifier access)
 {
+    if (match(TokenType::Using)) return parseUsing();
     if (match(TokenType::Namespace))
     {
         return parseNamespace();
@@ -266,6 +260,15 @@ std::unique_ptr<Declaration> Parser::parseDeclaration(const AccessModifier acces
         throw error(current(), "Unexpected token '" + value + "'.");
     }
     return parseTypedDeclaration(access, true, isConstant);
+}
+
+std::unique_ptr<UsingDeclaration> Parser::parseUsing()
+{
+    const Token token=previous();
+    const Token& first=consume(TokenType::Identifier,"Expected a namespace name after 'using'.");
+    auto declaration=std::make_unique<UsingDeclaration>(locationOf(token));declaration->name=first.value;
+    while(match(TokenType::Dot)){const Token& part=consume(TokenType::Identifier,"Expected namespace name after '.'.");declaration->name+='.'+part.value;}
+    consumeSemicolon("Expected ';' after using directive.");return declaration;
 }
 
 std::unique_ptr<NamespaceDeclaration> Parser::parseNamespace()
@@ -437,6 +440,7 @@ std::string Parser::parseType(const bool allowVoid)
         consume(TokenType::RightBracket, "Expected ']' after '[' in array type.");
         type += "[]";
     }
+    while(match(TokenType::Multiply))type+='*';
     return type;
 }
 
@@ -478,6 +482,7 @@ std::unique_ptr<Statement> Parser::parseStatement()
     {
         return parseReturnStatement();
     }
+    if(match(TokenType::Delete))return parseDeleteStatement();
     if (match(TokenType::Break))
     {
         const Token token = previous();
@@ -507,6 +512,12 @@ std::unique_ptr<Statement> Parser::parseStatement()
     statement->expression = parseExpression();
     consumeSemicolon("Expected ';' after expression.");
     return statement;
+}
+
+std::unique_ptr<Statement> Parser::parseDeleteStatement()
+{
+    const Token token=previous();auto statement=std::make_unique<DeleteStatement>(locationOf(token));
+    statement->target=parseExpression();consumeSemicolon("Expected ';' after delete expression.");return statement;
 }
 
 std::unique_ptr<BlockStatement> Parser::parseBlock()
@@ -748,7 +759,7 @@ std::unique_ptr<Expression> Parser::parseFactor()
 std::unique_ptr<Expression> Parser::parseUnary()
 {
     if (match(TokenType::Not) || match(TokenType::Minus) || match(TokenType::Plus) ||
-        match(TokenType::Increment) || match(TokenType::Decrement))
+        match(TokenType::Increment) || match(TokenType::Decrement) || match(TokenType::Multiply))
     {
         const Token op = previous();
         auto expression = std::make_unique<UnaryExpression>(locationOf(op));
@@ -782,6 +793,12 @@ std::unique_ptr<Expression> Parser::parsePostfix()
             access->object = std::move(expression);
             access->member = member.value;
             expression = std::move(access);
+        }
+        else if(match(TokenType::Arrow))
+        {
+            const Token& member=consume(TokenType::Identifier,"Expected a member name after '->'.");
+            const SourceLocation location=expression->location;auto access=std::make_unique<MemberAccessExpression>(location);
+            access->object=std::move(expression);access->member=member.value;access->throughPointer=true;expression=std::move(access);
         }
         else if (match(TokenType::LeftBracket))
         {
@@ -832,13 +849,14 @@ std::unique_ptr<Expression> Parser::parsePrimary()
     if (match(TokenType::New))
     {
         const Token keyword = previous();
-        const Token& type = consume(TokenType::Identifier,
-                                    "Expected a type name after 'new'.");
+        const std::string type=parseType(false);
         auto expression = std::make_unique<NewExpression>(locationOf(keyword));
-        expression->typeName = type.value;
-        consume(TokenType::LeftParen, "Expected '(' after type name in object creation.");
-        expression->arguments = parseArguments();
-        consume(TokenType::RightParen, "Expected ')' after constructor arguments.");
+        expression->typeName=type;
+        if(match(TokenType::LeftBracket))
+        {expression->pointerAllocation=true;expression->arraySize=parseExpression();consume(TokenType::RightBracket,"Expected ']' after allocation size.");}
+        else if(match(TokenType::LeftParen))
+        {expression->arguments=parseArguments();consume(TokenType::RightParen,"Expected ')' after constructor arguments.");}
+        else expression->pointerAllocation=true;
         return expression;
     }
     if (match(TokenType::LeftParen))
