@@ -151,7 +151,5 @@ cross-toolchain requirements, and platform-specific notes are documented in
   macOS notarization are not configured.
 - The compiler and WVM ship as one executable; there are no standalone runtime
   libraries or native `.exe`/`.app` application bundler.
-- The VS Code extension is available as a VSIX artifact but is not published on
-  the Marketplace.
 - The CLI `wobble format` command and VS Code Debug Adapter Protocol support are
   not implemented.
