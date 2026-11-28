@@ -54,4 +54,6 @@ inline constexpr std::array<std::pair<std::string_view,std::int32_t>,106> Consta
     {"GamepadRightShoulder",GamepadRightShoulder},{"GamepadDpadUp",GamepadDpadUp},
     {"GamepadDpadDown",GamepadDpadDown},{"GamepadDpadLeft",GamepadDpadLeft},{"GamepadDpadRight",GamepadDpadRight}
 }};
+static_assert([]{for(const auto& item:Constants)if(item.first.empty())return false;return true;}(),
+              "KeyCode::Constants must name every exported key code");
 }

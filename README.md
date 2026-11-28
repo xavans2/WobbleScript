@@ -15,6 +15,12 @@ cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++
 cmake --build build
 ```
 
+To enable physical keyboard, mouse, and gamepad input, install SDL2 first
+(`brew install sdl2` on macOS). CMake detects it automatically; without SDL2,
+the input API is available for embedded hosts and tests but has no physical
+device backend. `Wm` window hosting also requires SDL2; the planned console
+window backend is not part of this release.
+
 Parse the example and print its AST:
 
 ```bash
@@ -45,6 +51,27 @@ Compile through lexing, parsing, semantic analysis, and bytecode generation:
 
 The runnable examples are in `Examples/`, including `manual_memory.wbs`,
 `automatic_memory.wbs`, and `mixed_memory.wbs` for both memory modes.
+
+The language's standard-library declarations and built-in types are cataloged
+in [`Library/StandardLibrary.cpp`](Library/StandardLibrary.cpp). The semantic
+analyzer and bytecode generator both use this catalog; runtime-backed entries
+are implemented by the VM and the platform runtime.
+
+### GPU compute from C++
+
+The compute-only RHI is available as a normal C++ API in
+[`Library/Gpu/ComputeRHI.hpp`](Library/Gpu/ComputeRHI.hpp). It provides GPU
+buffers, compute kernels, dispatch, and readback without a rendering system.
+The default macOS backend uses Metal; other hosts can implement the same
+`ComputeRHI` interface. Build and run the C++ example on a Metal-capable Mac:
+
+```bash
+cmake --build build --target GpuComputeExample
+./build/GpuComputeExample
+```
+
+See [`Examples/gpu_compute.cpp`](Examples/gpu_compute.cpp) for a complete
+compute-kernel example.
 
 The default output replaces `.wbs` with `.wbc`. WBC version 1's portable
 little-endian layout, stack effects, and calling convention are documented in
@@ -82,6 +109,25 @@ Run with `--memory-stats` to inspect heap usage:
   `InputManager.Update()` once per frame, then query `key(KeyCode.Space)` or
   `Input.Stick(0).Read.X`. Stick IDs use 0/1 for the first gamepad, 3/4 for the
   second, and continue in pairs. SDL2 is used when available.
+- `var` stores any runtime value and may change type after assignment. `int8`,
+  `int16`, `int32`, and `int64` are signed integer types; narrowing is explicit
+  (for example `int8(127)`) and checked at runtime. `bin("1010")` creates a
+  length-independent binary value; `int8(binValue)` converts it to a checked
+  signed integer.
+- `Vector2(x, y)`, `Vector3(x, y, z)`, `Vector4(x, y, z, w)`, and
+  `Color(r, g, b, a)` create component values. Components use `.X`, `.Y`, `.Z`,
+  `.W` (or `.R`, `.G`, `.B`, `.A` for colors). Matching vectors support `+` and
+  `-`.
+- `using Wm;` enables `Wm.Open(width, height).Mode<Windowed>()`, with
+  `Fullscreen` and `Borderless` as the other modes. `UI.OnScroll(handler)`
+  registers a `func void` handler with parameters `(int mouseX, int mouseY,
+  float scrollSpeed)`. Call `InputManager.Update()` in the frame loop to pump
+  SDL events. `Wm.isOpen` pumps events and reports whether the window remains
+  open, so it can drive a loop such as `while (Wm.isOpen) { ... }`.
+  `Wm.OnQuit() { ... }` registers a no-argument handler that runs after the
+  window close event. Handlers can read namespace globals, but do not capture
+  function locals or a class receiver. Scroll coordinates are screen-based
+  without a Wm window and window-relative after `Wm.Open`.
 - Constructor arguments are parsed and their expressions are analyzed, but the
   current AST has no constructor declarations to validate against.
 
@@ -92,12 +138,10 @@ ctest --test-dir build --output-on-failure
 ```
 
 The lexer prints each token's type, decoded value, filename, line, and column.
-The parser prints a tree view of the AST. Semantic checks report all detected
-errors with source locations. Compilation stops on errors and produces a
-binary WBC file only after semantic analysis succeeds. Constructor arguments
-cannot be compiled until constructors are represented in the AST; the backend
-reports this rather than dropping the arguments. There is no VM execution or
-garbage collector in this step.
+The parser prints a tree view of the AST. Compiler and runtime diagnostics
+include a category, file path, line, column, and specific description. Errors
+are red and stop compilation; warnings are yellow and do not prevent compiling
+or running. Color is enabled in terminals and can be disabled with `NO_COLOR`.
 
 ## VS Code and Cursor syntax highlighting
 

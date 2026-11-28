@@ -154,6 +154,8 @@ bool VirtualMachine::equal(const RuntimeValue& left,const RuntimeValue& right,co
     if(left.isHeapReference())return std::get<HeapReference>(left.storage())==std::get<HeapReference>(right.storage());
     if(left.isBoolean())return std::get<bool>(left.storage())==std::get<bool>(right.storage());
     if(left.isString())return std::get<std::string>(left.storage())==std::get<std::string>(right.storage());
+    if(const auto* vector=std::get_if<VectorValue>(&left.storage()))return *vector==std::get<VectorValue>(right.storage());
+    if(const auto* binary=std::get_if<BinaryValue>(&left.storage()))return *binary==std::get<BinaryValue>(right.storage());
     return false;
 }
 bool VirtualMachine::isTruthy(const RuntimeValue& value,const SourceLocation& loc)const
@@ -164,6 +166,13 @@ bool VirtualMachine::isTruthy(const RuntimeValue& value,const SourceLocation& lo
 
 RuntimeValue VirtualMachine::numericBinary(const Opcode opcode,const RuntimeValue& left,const RuntimeValue& right,const SourceLocation& loc)const
 {
+    if((opcode==Opcode::Add||opcode==Opcode::Sub)&&std::holds_alternative<VectorValue>(left.storage())&&std::holds_alternative<VectorValue>(right.storage()))
+    {
+        auto a=std::get<VectorValue>(left.storage());const auto& b=std::get<VectorValue>(right.storage());
+        if(a.kind!=b.kind||a.components.size()!=b.components.size())throw RuntimeError("Vector operands must have the same type.",loc);
+        for(std::size_t i=0;i<a.components.size();++i)a.components[i]=opcode==Opcode::Add?a.components[i]+b.components[i]:a.components[i]-b.components[i];
+        return RuntimeValue(std::move(a));
+    }
     if(opcode==Opcode::Add&&left.isString()&&right.isString())
         return RuntimeValue(std::get<std::string>(left.storage())+std::get<std::string>(right.storage()));
     if(!left.isNumber()||!right.isNumber())throw RuntimeError(std::string(opcodeName(opcode))+" requires numeric operands.",loc);
@@ -212,6 +221,8 @@ std::string VirtualMachine::stringify(const RuntimeValue& value,const SourceLoca
         if(item.isNull())return "null";
         if(item.isString())return std::get<std::string>(item.storage());
         if(item.isBoolean())return std::get<bool>(item.storage())?"true":"false";
+        if(const auto* vector=std::get_if<VectorValue>(&item.storage())){std::string result=vector->kind+"(";for(std::size_t i=0;i<vector->components.size();++i){if(i)result+=", ";result+=std::to_string(vector->components[i]);}return result+")";}
+        if(const auto* binary=std::get_if<BinaryValue>(&item.storage()))return "0b"+binary->bits;
         if(const auto* integer=std::get_if<std::int64_t>(&item.storage()))return std::to_string(*integer);
         if(const auto* real=std::get_if<float>(&item.storage())){std::ostringstream out;out<<std::setprecision(std::numeric_limits<float>::max_digits10)<<*real;return out.str();}
         if(const auto* real=std::get_if<double>(&item.storage())){std::ostringstream out;out<<std::setprecision(std::numeric_limits<double>::max_digits10)<<*real;return out.str();}
@@ -248,10 +259,66 @@ void VirtualMachine::pushFrame(const std::uint32_t functionId,std::vector<Runtim
     frames_.push_back(std::move(frame));
 }
 
+void VirtualMachine::pollInputEvents(const SourceLocation& loc)
+{
+    static_cast<void>(loc);
+    inputManager_.update();
+    if(scrollCallbackId_!=NoFunction)
+        for(const auto& event:inputManager_.takeScrollEvents())
+            pendingCallbacks_.push_back({scrollCallbackId_,{
+                RuntimeValue(static_cast<std::int64_t>(event.mouseX)),
+                RuntimeValue(static_cast<std::int64_t>(event.mouseY)),
+                RuntimeValue(event.scrollSpeed)}});
+    else static_cast<void>(inputManager_.takeScrollEvents());
+    if(inputManager_.takeQuitEvent())
+        for(const auto callbackId:quitCallbackIds_)pendingCallbacks_.push_back({callbackId,{}});
+}
+
 void VirtualMachine::invokeNative(const FunctionMetadata& function,std::vector<RuntimeValue> arguments,const SourceLocation& loc)
 {
     const std::string name=bytecode_.stringTable.at(function.name);
     const std::string nameSpace=bytecode_.stringTable.at(function.nameSpace);
+    if(nameSpace=="Wm")
+    {
+        if(name=="Open")
+        {
+            if(arguments.size()!=2||!arguments[0].isNumber()||!arguments[1].isNumber())throw RuntimeError("Wm.Open expects width and height integers.",loc);
+            const auto width=number(arguments[0],loc),height=number(arguments[1],loc);
+            if(std::trunc(width)!=width||std::trunc(height)!=height||width>INT32_MAX||height>INT32_MAX||width<=0||height<=0)throw RuntimeError("Wm.Open dimensions must be positive integers.",loc);
+            if(!inputManager_.openWindow(static_cast<std::int32_t>(width),static_cast<std::int32_t>(height)))throw RuntimeError("Wm.Open requires an SDL2-enabled build.",loc);
+            stack_.push(RuntimeValue(std::int64_t{1}),loc);return;
+        }
+        if(name=="isOpen")
+        {
+            if(!arguments.empty())throw RuntimeError("Wm.isOpen expects no arguments.",loc);
+            pollInputEvents(loc);
+            stack_.push(RuntimeValue(inputManager_.isWindowOpen()),loc);return;
+        }
+        if(name=="OnQuit")
+        {
+            if(arguments.size()!=1||!arguments[0].isNumber())throw RuntimeError("Wm.OnQuit expects an event handler reference.",loc);
+            const auto raw=number(arguments[0],loc);
+            if(std::trunc(raw)!=raw||raw<0||raw>=bytecode_.functions.size())throw RuntimeError("Invalid Wm.OnQuit callback reference.",loc);
+            const auto callbackId=static_cast<std::uint32_t>(raw);const auto& callback=metadata(callbackId,loc);
+            if(callback.isNative||callback.returnType>=bytecode_.stringTable.size()||bytecode_.stringTable[callback.returnType]!="void"||callback.parameterCount!=0||callback.hasReceiver)
+                throw RuntimeError("Invalid Wm.OnQuit callback signature; expected a void handler with no parameters.",loc);
+            if(std::find(quitCallbackIds_.begin(),quitCallbackIds_.end(),callbackId)==quitCallbackIds_.end())quitCallbackIds_.push_back(callbackId);
+            return;
+        }
+        if(name=="SetMode")
+        {
+            if(arguments.size()!=2||!arguments[1].isNumber())throw RuntimeError("Invalid Wm.Mode call.",loc);
+            const auto mode=number(arguments[1],loc);if(std::trunc(mode)!=mode||mode<0||mode>2||!inputManager_.setWindowMode(static_cast<std::int32_t>(mode)))throw RuntimeError("Could not apply the requested Wm window mode.",loc);
+            stack_.push(std::move(arguments[0]),loc);return;
+        }
+    }
+    if(nameSpace=="UI"&&name=="OnScroll")
+    {
+        if(arguments.size()!=1||!arguments[0].isNumber())throw RuntimeError("UI.OnScroll expects a function reference.",loc);
+        const auto id=number(arguments[0],loc);if(std::trunc(id)!=id||id<0||id>=bytecode_.functions.size())throw RuntimeError("Invalid UI.OnScroll callback reference.",loc);
+        const auto& callback=metadata(static_cast<std::uint32_t>(id),loc);if(callback.isNative||callback.returnType>=bytecode_.stringTable.size()||bytecode_.stringTable[callback.returnType]!="void"||callback.parameterCount!=3)throw RuntimeError("Invalid UI.OnScroll callback signature.",loc);
+        scrollCallbackId_=static_cast<std::uint32_t>(id);return;
+    }
     if(nameSpace=="Mm")
     {
         if(!bytecode_.mmEnabled)throw RuntimeError("Mm API is unavailable because using Mm; is missing.",loc);
@@ -305,7 +372,7 @@ void VirtualMachine::invokeNative(const FunctionMetadata& function,std::vector<R
             return std::get<std::int64_t>(arguments[index].storage());
         };
         if(name=="Update")
-        {if(!arguments.empty())throw RuntimeError("InputManager.Update expects no arguments.",loc);inputManager_.update();return;}
+        {if(!arguments.empty())throw RuntimeError("InputManager.Update expects no arguments.",loc);pollInputEvents(loc);return;}
         if(name=="WaitForInput")
         {
             if(!arguments.empty())throw RuntimeError("WaitForInput expects no arguments.",loc);
@@ -330,6 +397,44 @@ void VirtualMachine::invokeNative(const FunctionMetadata& function,std::vector<R
                 inputManager_.stickY(static_cast<std::int32_t>(id));stack_.push(RuntimeValue(value),loc);return;
         }
         throw RuntimeError("Unknown input function '"+nameSpace+"."+name+"'.",loc);
+    }
+    if(nameSpace.empty()&&(name=="int8"||name=="int16"||name=="int32"||name=="int64"))
+    {
+        if(arguments.size()!=1)throw RuntimeError(name+" expects one value.",loc);
+        const int width=name=="int8"?8:name=="int16"?16:name=="int32"?32:64;
+        long double parsed=0;
+        if(const auto* binary=std::get_if<BinaryValue>(&arguments[0].storage()))
+        {
+            if(binary->bits.empty()||binary->bits.size()>64)throw RuntimeError("Binary value is empty or too large to convert.",loc);
+            std::uint64_t value=0;for(const char bit:binary->bits){if(bit!='0'&&bit!='1')throw RuntimeError("Binary values may contain only 0 and 1.",loc);if(value>(UINT64_MAX-static_cast<unsigned>(bit-'0'))/2)throw RuntimeError("Binary integer conversion overflow.",loc);value=value*2+static_cast<unsigned>(bit-'0');}parsed=value;
+        }
+        else if(const auto* text=std::get_if<std::string>(&arguments[0].storage()))
+        {
+            std::string bits=*text;if(bits.starts_with("0b"))bits.erase(0,2);
+            if(bits.empty()||bits.size()>64)throw RuntimeError("Binary value is empty or too large to convert.",loc);
+            std::uint64_t value=0;for(const char bit:bits){if(bit!='0'&&bit!='1')throw RuntimeError("Binary values may contain only 0 and 1.",loc);if(value>(UINT64_MAX-static_cast<unsigned>(bit-'0'))/2)throw RuntimeError("Binary integer conversion overflow.",loc);value=value*2+static_cast<unsigned>(bit-'0');}parsed=value;
+        }
+        else parsed=number(arguments[0],loc);
+        const long double minimum=-std::ldexp(1.0L,width-1),maximum=std::ldexp(1.0L,width-1)-1;
+        if(!std::isfinite(parsed)||std::trunc(parsed)!=parsed||parsed<minimum||parsed>maximum)throw RuntimeError(name+" conversion is outside its signed range.",loc);
+        stack_.push(RuntimeValue(static_cast<std::int64_t>(parsed)),loc);return;
+    }
+    if(nameSpace.empty()&&name=="bin")
+    {
+        if(arguments.size()!=1)throw RuntimeError("bin expects one value.",loc);
+        std::string bits;
+        if(const auto* text=std::get_if<std::string>(&arguments[0].storage()))
+        {bits=*text;if(bits.starts_with("0b"))bits.erase(0,2);if(bits.empty())throw RuntimeError("Binary value cannot be empty.",loc);for(const char bit:bits)if(bit!='0'&&bit!='1')throw RuntimeError("bin(string) accepts only 0 and 1.",loc);}
+        else
+        {const auto value=number(arguments[0],loc);if(value<0||std::trunc(value)!=value||value>static_cast<long double>(UINT64_MAX))throw RuntimeError("bin(number) requires an unsigned integer.",loc);auto n=static_cast<std::uint64_t>(value);if(n==0)bits="0";while(n){bits.insert(bits.begin(),static_cast<char>('0'+(n&1U)));n>>=1U;}}
+        stack_.push(RuntimeValue(BinaryValue{std::move(bits)}),loc);return;
+    }
+    if(nameSpace.empty()&&(name=="Vector2"||name=="Vector3"||name=="Vector4"||name=="Color"))
+    {
+        const std::size_t dimensions=name=="Vector2"?2U:name=="Vector3"?3U:4U;
+        if(arguments.size()!=dimensions)throw RuntimeError(name+" received an incorrect component count.",loc);
+        VectorValue value;value.kind=name;for(const auto& component:arguments)value.components.push_back(static_cast<double>(number(component,loc)));
+        stack_.push(RuntimeValue(std::move(value)),loc);return;
     }
     if(name=="print")
     {
@@ -400,6 +505,7 @@ void VirtualMachine::returnFrom(const Instruction& instruction)
     if(hasValue&&returnType=="void")throw RuntimeError("Void function returned a value.",loc);
     if(!hasValue&&returnType!="void")throw RuntimeError("Non-void function returned without a value.",loc);
     RuntimeValue returned;if(hasValue)returned=pop(loc);
+    if(frames_.back().functionId==activeEventCallbackId_)activeEventCallbackId_=NoFunction;
     const std::size_t base=frames_.back().operandStackBase;
     stack_.discardTo(base,loc);frames_.pop_back();
     if(frames_.empty()){result_=std::move(returned);halted_=true;return;}
@@ -577,6 +683,12 @@ void VirtualMachine::execute(const Instruction& instruction)
         if(instruction.opcode==Opcode::ConvertFloat){const float converted=static_cast<float>(n);if(!std::isfinite(converted))throw RuntimeError("Float conversion overflow.",loc);stack_.push(RuntimeValue(converted),loc);}
         else {const double converted=static_cast<double>(n);if(!std::isfinite(converted))throw RuntimeError("Double conversion overflow.",loc);stack_.push(RuntimeValue(converted),loc);}return;
     }
+    case Opcode::VectorComponent:
+    {
+        auto value=pop(loc);const auto* vector=std::get_if<VectorValue>(&value.storage());
+        const auto index=arg(0);if(!vector||index>=vector->components.size())throw RuntimeError("Invalid vector component access.",loc);
+        stack_.push(RuntimeValue(vector->components[index]),loc);return;
+    }
     }
     throw RuntimeError("Invalid opcode.",loc);
 }
@@ -591,6 +703,8 @@ RuntimeValue VirtualMachine::run()
         pushFrame(entry.id,{},0,{});
         while(!halted_)
         {
+            if(activeEventCallbackId_==NoFunction&&!pendingCallbacks_.empty())
+            {auto pending=std::move(pendingCallbacks_.front());pendingCallbacks_.pop_front();activeEventCallbackId_=pending.functionId;pushFrame(pending.functionId,std::move(pending.arguments),stack_.size(),lastLocation_);}
             if(frames_.empty())throw RuntimeError("VM stopped without returning from its entry function.");
             auto& frame=frames_.back();const auto& fn=metadata(frame.functionId,{});
             const std::size_t end=static_cast<std::size_t>(fn.startInstruction)+fn.instructionCount;

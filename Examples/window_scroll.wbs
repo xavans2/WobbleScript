@@ -1,0 +1,24 @@
+using Wm;
+using InputManager;
+
+func void OnScroll(int mouseX, int mouseY, float scrollSpeed)
+{
+    print("Scrolled at", mouseX, mouseY, "speed", scrollSpeed);
+}
+
+namespace Main
+{
+    class Program
+    {
+        void Main()
+        {
+            Wm.Open(1280, 720).Mode<Windowed>();
+            UI.OnScroll(OnScroll);
+
+            while (true)
+            {
+                InputManager.Update();
+            }
+        }
+    }
+}

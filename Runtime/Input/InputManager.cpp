@@ -22,11 +22,14 @@ struct InputManager::Impl
     std::unordered_map<std::int32_t,std::pair<float,float>> sticks;
     std::unordered_map<std::int32_t,std::pair<float,float>> injectedSticks;
     std::deque<std::int32_t> events;
+    std::vector<InputManager::ScrollEvent> scrollEvents;
     bool backendEnabled=true;
+    bool quitEventPending=false;
 #ifdef WOBBLE_HAS_SDL2
     struct Controller { SDL_GameController* handle=nullptr; std::int32_t slot=-1; };
     std::vector<Controller> controllers;
     SDL_Window* window=nullptr;
+    bool windowOpened=false;
     bool initialized=false;
 #endif
 
@@ -58,6 +61,8 @@ struct InputManager::Impl
     {
         if(!SDL_IsGameController(device))return;
         SDL_GameController* handle=SDL_GameControllerOpen(device);if(!handle)return;
+        const auto instance=SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(handle));
+        if(findSlot(instance)>=0){SDL_GameControllerClose(handle);return;}
         std::int32_t slot=0;while(slot<16&&std::any_of(controllers.begin(),controllers.end(),[slot](const Controller& c){return c.handle&&c.slot==slot;}))++slot;
         if(slot==16){SDL_GameControllerClose(handle);return;}
         controllers.push_back({handle,slot});
@@ -68,11 +73,20 @@ struct InputManager::Impl
     { return KeyCode::gamepadButton(button,slot); }
     void consume(const SDL_Event& event)
     {
-        if(event.type==SDL_KEYDOWN&&!event.key.repeat)events.push_back(static_cast<std::int32_t>(event.key.keysym.scancode));
+        if(event.type==SDL_QUIT)
+        {if(windowOpened){windowOpened=false;quitEventPending=true;}}
+        else if(event.type==SDL_WINDOWEVENT&&event.window.event==SDL_WINDOWEVENT_CLOSE)
+        {if(windowOpened&&window&&event.window.windowID==SDL_GetWindowID(window)){windowOpened=false;quitEventPending=true;}}
+        else if(event.type==SDL_KEYDOWN&&!event.key.repeat)events.push_back(static_cast<std::int32_t>(event.key.keysym.scancode));
         else if(event.type==SDL_MOUSEBUTTONDOWN)events.push_back(mouseCode(event.button.button));
+        else if(event.type==SDL_MOUSEWHEEL)
+        {
+            int x=0,y=0;
+            if(windowOpened)SDL_GetMouseState(&x,&y);else SDL_GetGlobalMouseState(&x,&y);
+            scrollEvents.push_back({x,y,static_cast<float>(event.wheel.y)});
+        }
         else if(event.type==SDL_CONTROLLERBUTTONDOWN)
         {
-            const auto code=gamepadCode(event.cbutton.button,std::max(findSlot(event.cbutton.which),0));events.push_back(code);
             events.push_back(0x20000|event.cbutton.button);
         }
         else if(event.type==SDL_CONTROLLERDEVICEADDED)openController(event.cdevice.which);
@@ -106,7 +120,7 @@ struct InputManager::Impl
                 if(SDL_GameControllerGetButton(controller.handle,static_cast<SDL_GameControllerButton>(button)))
                 {current.insert(generic);current.insert(indexed);}
             }
-            const auto axis=[&](const SDL_GameControllerAxis a){return static_cast<float>(SDL_GameControllerGetAxis(controller.handle,a))/32767.0F;};
+            const auto axis=[&](const SDL_GameControllerAxis a){return std::clamp(static_cast<float>(SDL_GameControllerGetAxis(controller.handle,a))/32767.0F,-1.0F,1.0F);};
             sticks[stickBase]={axis(SDL_CONTROLLER_AXIS_LEFTX),axis(SDL_CONTROLLER_AXIS_LEFTY)};
             sticks[stickBase+1]={axis(SDL_CONTROLLER_AXIS_RIGHTX),axis(SDL_CONTROLLER_AXIS_RIGHTY)};
         }
@@ -151,6 +165,42 @@ bool InputManager::available()const noexcept
     return false;
 #endif
 }
+bool InputManager::isWindowOpen()const noexcept
+{
+#ifdef WOBBLE_HAS_SDL2
+    return impl_->windowOpened;
+#else
+    return false;
+#endif
+}
+bool InputManager::takeQuitEvent()noexcept
+{const bool pending=impl_->quitEventPending;impl_->quitEventPending=false;return pending;}
+bool InputManager::openWindow(const std::int32_t width,const std::int32_t height)
+{
+    if(width<=0||height<=0)return false;
+#ifdef WOBBLE_HAS_SDL2
+    if(!impl_->backendEnabled||!impl_->initialize()||!impl_->window)return false;
+    SDL_SetWindowSize(impl_->window,width,height);SDL_SetWindowTitle(impl_->window,"WobbleScript");
+    SDL_ShowWindow(impl_->window);impl_->windowOpened=true;impl_->quitEventPending=false;return true;
+#else
+    static_cast<void>(width);static_cast<void>(height);return false;
+#endif
+}
+bool InputManager::setWindowMode(const std::int32_t mode)
+{
+#ifdef WOBBLE_HAS_SDL2
+    if(!impl_->windowOpened||!impl_->window)return false;
+    if(mode==0)return SDL_SetWindowFullscreen(impl_->window,SDL_WINDOW_FULLSCREEN_DESKTOP)==0;
+    const int fullscreen=SDL_SetWindowFullscreen(impl_->window,0);
+    if(fullscreen!=0)return false;
+    SDL_SetWindowBordered(impl_->window,mode==1?SDL_FALSE:SDL_TRUE);
+    return mode>=1&&mode<=2;
+#else
+    static_cast<void>(mode);return false;
+#endif
+}
+std::vector<InputManager::ScrollEvent> InputManager::takeScrollEvents()
+{auto events=std::move(impl_->scrollEvents);impl_->scrollEvents.clear();return events;}
 void InputManager::injectKeyEvent(const std::int32_t code,const bool pressed){impl_->inject(code,pressed);}
 void InputManager::injectStick(const std::int32_t id,const float x,const float y)
 {impl_->injectedSticks[id]={std::clamp(x,-1.0F,1.0F),std::clamp(y,-1.0F,1.0F)};}

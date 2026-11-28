@@ -56,6 +56,7 @@ std::string_view opcodeName(const Opcode opcode) noexcept
     case Opcode::StorePointer: return "STORE_POINTER";
     case Opcode::Dereference: return "DEREFERENCE";
     case Opcode::PointerCompare: return "POINTER_COMPARE";
+    case Opcode::VectorComponent: return "VECTOR_COMPONENT";
     }
     return "UNKNOWN";
 }
@@ -76,6 +77,7 @@ std::string_view opcodeStackEffect(const Opcode opcode) noexcept
     case Opcode::Greater: case Opcode::GreaterEqual: case Opcode::And: case Opcode::Or:
         return "pop 2, push 1";
     case Opcode::Negate: case Opcode::Not: case Opcode::ConvertFloat: case Opcode::ConvertDouble:
+    case Opcode::VectorComponent:
         return "pop 1, push 1";
     case Opcode::Jump: return "no change (control transfer)";
     case Opcode::Halt: return "stop VM execution";
@@ -101,6 +103,6 @@ std::string_view opcodeStackEffect(const Opcode opcode) noexcept
 bool isValidOpcode(const std::uint8_t value) noexcept
 {
     return value >= static_cast<std::uint8_t>(Opcode::PushInt) &&
-           value <= static_cast<std::uint8_t>(Opcode::PointerCompare);
+           value <= static_cast<std::uint8_t>(Opcode::VectorComponent);
 }
 } // namespace wobble

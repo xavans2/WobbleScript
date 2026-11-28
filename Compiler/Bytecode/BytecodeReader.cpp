@@ -197,6 +197,7 @@ Bytecode BytecodeReader::read(std::istream& in)
             if(operandCount==2&&instruction.operands[1]==1&&!code.mmEnabled)throw BytecodeError("Managed object allocation requires Mm bytecode mode.");
             break;
         case Opcode::NewArray: requireOperands(1); break;
+        case Opcode::VectorComponent: requireOperands(1); break;
         case Opcode::Call: case Opcode::GetField: case Opcode::SetField: case Opcode::NewPointer: requireOperands(2); break;
         default: requireOperands(0); break;
         }

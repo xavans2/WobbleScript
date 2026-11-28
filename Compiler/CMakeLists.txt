@@ -12,6 +12,29 @@ add_library(wobble_parser
 target_include_directories(wobble_parser PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Parser")
 target_link_libraries(wobble_parser PUBLIC wobble_lexer)
 
+add_library(wobble_diagnostics
+    Diagnostics/Diagnostic.cpp
+)
+target_include_directories(wobble_diagnostics PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Diagnostics")
+
+add_library(wobble_standard_library
+    ../Library/StandardLibrary.cpp
+)
+target_include_directories(wobble_standard_library PUBLIC "${PROJECT_SOURCE_DIR}/Library")
+
+add_library(wobble_gpu
+    ../Runtime/Gpu/ComputeRHI.cpp
+)
+target_include_directories(wobble_gpu PUBLIC "${PROJECT_SOURCE_DIR}")
+if(APPLE)
+    enable_language(OBJCXX)
+    target_sources(wobble_gpu PRIVATE ../Runtime/Gpu/MetalComputeRHI.mm)
+    set_source_files_properties(../Runtime/Gpu/MetalComputeRHI.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+    find_library(METAL_FRAMEWORK Metal REQUIRED)
+    find_library(FOUNDATION_FRAMEWORK Foundation REQUIRED)
+    target_link_libraries(wobble_gpu PUBLIC ${METAL_FRAMEWORK} ${FOUNDATION_FRAMEWORK})
+endif()
+
 add_library(wobble_semantic
     Semantic/Scope.cpp
     Semantic/SemanticAnalyzer.cpp
@@ -19,7 +42,7 @@ add_library(wobble_semantic
     Semantic/TypeSystem.cpp
 )
 target_include_directories(wobble_semantic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Semantic")
-target_link_libraries(wobble_semantic PUBLIC wobble_parser)
+target_link_libraries(wobble_semantic PUBLIC wobble_parser wobble_standard_library wobble_diagnostics)
 
 add_library(wobble_bytecode
     Bytecode/BytecodeGenerator.cpp
@@ -56,7 +79,7 @@ endif()
 add_executable(WobbleScript main.cpp)
 target_link_libraries(WobbleScript PRIVATE wobble_vm)
 
-foreach(target wobble_lexer wobble_parser wobble_semantic wobble_bytecode wobble_vm WobbleScript)
+foreach(target wobble_lexer wobble_parser wobble_diagnostics wobble_standard_library wobble_gpu wobble_semantic wobble_bytecode wobble_vm WobbleScript)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /permissive-)
     else()

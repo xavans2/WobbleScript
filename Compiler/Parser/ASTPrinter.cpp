@@ -53,6 +53,7 @@ std::string nodeLabel(const Node& node)
     if (dynamic_cast<const ForStatement*>(&node)) return "ForStatement";
     if (dynamic_cast<const ReturnStatement*>(&node)) return "ReturnStatement";
     if (dynamic_cast<const DeleteStatement*>(&node)) return "DeleteStatement";
+    if (dynamic_cast<const WmOnQuitStatement*>(&node)) return "WmOnQuitStatement";
     if (dynamic_cast<const BreakStatement*>(&node)) return "BreakStatement";
     if (dynamic_cast<const ContinueStatement*>(&node)) return "ContinueStatement";
     if (const auto* value = dynamic_cast<const AssignmentExpression*>(&node))
@@ -133,6 +134,10 @@ std::vector<Child> childrenOf(const Node& node)
     {
         for (const auto& statement : value->statements)
             addNode(nodeLabel(*statement), statement.get());
+    }
+    else if (const auto* value = dynamic_cast<const WmOnQuitStatement*>(&node))
+    {
+        addNode("Handler", value->body.get());
     }
     else if (const auto* value = dynamic_cast<const ExpressionStatement*>(&node))
     {

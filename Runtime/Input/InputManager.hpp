@@ -11,6 +11,7 @@ namespace wobble
 class InputManager final
 {
 public:
+    struct ScrollEvent { std::int32_t mouseX=0, mouseY=0; float scrollSpeed=0.0F; };
     explicit InputManager(bool enablePlatformBackend = true);
     ~InputManager();
     InputManager(InputManager&&) = delete;
@@ -27,6 +28,11 @@ public:
     [[nodiscard]] float stickY(std::int32_t stickId) const;
     [[nodiscard]] std::int32_t waitForInput();
     [[nodiscard]] bool available() const noexcept;
+    [[nodiscard]] bool isWindowOpen() const noexcept;
+    [[nodiscard]] bool takeQuitEvent() noexcept;
+    [[nodiscard]] bool openWindow(std::int32_t width, std::int32_t height);
+    [[nodiscard]] bool setWindowMode(std::int32_t mode);
+    [[nodiscard]] std::vector<ScrollEvent> takeScrollEvents();
 
     // Event injection is used by embedded hosts and deterministic tests.
     void injectKeyEvent(std::int32_t keyCode, bool pressed);

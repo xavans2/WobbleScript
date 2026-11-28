@@ -152,6 +152,12 @@ struct DeleteStatement final : Statement
     std::unique_ptr<Expression> target;
 };
 
+struct WmOnQuitStatement final : Statement
+{
+    using Statement::Statement;
+    std::unique_ptr<BlockStatement> body;
+};
+
 struct BreakStatement final : Statement
 {
     using Statement::Statement;
@@ -204,6 +210,7 @@ struct FunctionCallExpression final : Expression
     using Expression::Expression;
     std::unique_ptr<Expression> callee;
     std::vector<std::unique_ptr<Expression>> arguments;
+    std::string genericArgument;
 };
 
 struct MemberAccessExpression final : Expression

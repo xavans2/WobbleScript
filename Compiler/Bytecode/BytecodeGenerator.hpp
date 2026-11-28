@@ -17,7 +17,8 @@ public:
 
 private:
     struct FunctionWork { const FunctionDeclaration* ast; std::uint32_t id; std::string ns;
-                          std::uint32_t classId = NoFunction; bool initializer = false; };
+                          std::uint32_t classId = NoFunction; bool initializer = false;
+                          const BlockStatement* callbackBody = nullptr; };
     struct ClassWork { const ClassDeclaration* ast; std::uint32_t id; std::string ns;
                        std::uint32_t initializer = NoFunction; };
     struct Slot { std::uint32_t index; std::string type; bool global = false; bool field = false;
@@ -55,6 +56,7 @@ private:
     std::unordered_map<std::string,std::uint32_t> strings_;
     std::unordered_map<std::string,std::uint32_t> functionIds_;
     std::vector<FunctionWork> functions_;
+    std::unordered_map<const WmOnQuitStatement*,std::uint32_t> quitHandlerIds_;
     std::unordered_map<std::string,std::uint32_t> classIds_;
     std::vector<ClassWork> classes_;
     std::unordered_map<std::string,Slot> globals_;
@@ -66,5 +68,6 @@ private:
     std::uint32_t currentFunction_ = NoFunction;
     std::uint32_t nextLocal_ = 0;
     bool inputManagerEnabled_ = false;
+    bool wmEnabled_ = false;
 };
 } // namespace wobble

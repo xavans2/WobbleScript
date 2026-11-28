@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <istream>
 #include <ostream>
 #include <random>
@@ -40,6 +41,7 @@ private:
         HeapKind kind;
         std::variant<std::vector<RuntimeValue>,Object,std::vector<std::uint8_t>> contents;
     };
+    struct PendingCallback { std::uint32_t functionId=NoFunction; std::vector<RuntimeValue> arguments; };
 
     [[nodiscard]] SourceLocation location(const Instruction& instruction) const;
     [[nodiscard]] const FunctionMetadata& metadata(std::uint32_t id,const SourceLocation& loc) const;
@@ -57,6 +59,7 @@ private:
     void returnFrom(const Instruction& instruction);
     void invokeNative(const FunctionMetadata& function,std::vector<RuntimeValue> arguments,
                       const SourceLocation& loc);
+    void pollInputEvents(const SourceLocation& loc);
     [[nodiscard]] std::string stringify(const RuntimeValue& value,const SourceLocation& loc) const;
     [[nodiscard]] long double number(const RuntimeValue& value,const SourceLocation& loc) const;
     [[nodiscard]] bool equal(const RuntimeValue& left,const RuntimeValue& right,const SourceLocation& loc) const;
@@ -77,6 +80,10 @@ private:
     std::unordered_map<std::uint64_t,HeapEntry> heap_;
     MemoryManager memory_;
     InputManager inputManager_;
+    std::uint32_t scrollCallbackId_=NoFunction;
+    std::vector<std::uint32_t> quitCallbackIds_;
+    std::uint32_t activeEventCallbackId_=NoFunction;
+    std::deque<PendingCallback> pendingCallbacks_;
     std::mt19937_64 randomEngine_{std::random_device{}()};
     std::uint64_t nextHeapId_=1;
     bool hasRun_=false;

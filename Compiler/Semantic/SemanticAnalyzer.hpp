@@ -3,19 +3,26 @@
 #include "Scope.hpp"
 #include "SemanticError.hpp"
 #include "TypeSystem.hpp"
+#include "../Diagnostics/Diagnostic.hpp"
 #include "../Parser/AST.hpp"
 
 #include <memory>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace wobble
 {
 struct SemanticResult
 {
+    SemanticResult() = default;
+    SemanticResult(std::vector<SemanticError> diagnostics,std::vector<Diagnostic> warningList = {})
+        :errors(std::move(diagnostics)),warnings(std::move(warningList)){}
+
     std::vector<SemanticError> errors;
+    std::vector<Diagnostic> warnings;
 
     [[nodiscard]] bool successful() const noexcept { return errors.empty(); }
 };
@@ -39,6 +46,7 @@ private:
     void registerMmBuiltins();
     void registerMathBuiltins();
     void registerInputBuiltins();
+    void registerWmBuiltins();
     void registerDeclarations(const std::vector<std::unique_ptr<Declaration>>& declarations,
                              Scope& scope);
     void registerDeclaration(const Declaration& declaration, Scope& scope);
@@ -86,6 +94,8 @@ private:
     void checkCondition(const Expression& expression, const std::string& context);
     void report(const std::string& code, const std::string& description,
                 const SourceLocation& location);
+    void reportWarning(const std::string& code, const std::string& description,
+                       const SourceLocation& location);
     bool containsMmImport(const std::vector<std::unique_ptr<Declaration>>& declarations) const;
     bool containsInputManagerImport(const std::vector<std::unique_ptr<Declaration>>& declarations) const;
 
@@ -95,6 +105,7 @@ private:
     Symbol* currentFunction_ = nullptr;
     std::size_t loopDepth_ = 0;
     std::vector<SemanticError> errors_;
+    std::vector<Diagnostic> warnings_;
     std::unordered_set<std::string> reportedErrors_;
     std::unordered_map<const NamespaceDeclaration*, Scope*> namespaceScopes_;
     std::unordered_map<const ClassDeclaration*, Scope*> classScopes_;
@@ -102,5 +113,6 @@ private:
     std::unordered_map<const VariableDeclaration*, Symbol*> variableSymbols_;
     bool mmImported_ = false;
     bool inputManagerImported_ = false;
+    bool wmImported_ = false;
 };
 } // namespace wobble

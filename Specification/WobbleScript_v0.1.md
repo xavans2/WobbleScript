@@ -41,6 +41,13 @@ Example:
 
 A project may contain multiple source files.
 
+The compiler's built-in language library is declared centrally in
+`Library/StandardLibrary.cpp`. Core types and the Console, Math, InputManager,
+Mm, Wm, and UI APIs share that catalog; the VM and platform runtime provide
+their native implementations.
+The C++ compute RHI is exposed from `Library/Gpu/ComputeRHI.hpp`; it is a
+compute-only API and does not include a rendering pipeline.
+
 Example project:
 
     MyProject/
@@ -179,6 +186,22 @@ The initial version supports these data types:
 | `bool`   | Boolean                         |
 | `string` | Text                            |
 | `char`   | Single character                |
+| `var`    | Dynamically typed value; assignments may change its runtime type |
+| `int8` / `int16` / `int32` / `int64` | Signed integer with the indicated width |
+| `bin`    | Binary digits of arbitrary length, stored as a binary value |
+| `Vector2` / `Vector3` / `Vector4` | Two-, three-, or four-component numeric vector |
+| `Color`  | Four-component RGBA color value |
+
+Use `bin("1010")` to create a binary value and an explicit conversion such as
+`int8(binaryValue)` to convert it to a signed integer. Conversions check the
+destination range and reject values that do not fit. `Vector2(x, y)`,
+`Vector3(x, y, z)`, `Vector4(x, y, z, w)`, and `Color(r, g, b, a)` construct
+component values. Matching vectors support addition and subtraction; their
+components are readable through `.X`, `.Y`, `.Z`, and `.W` (`Color` also
+supports `.R`, `.G`, `.B`, and `.A`).
+
+`var` keeps the concrete runtime value, so reassignment can change its type.
+Arithmetic and comparisons on `var` values are resolved by the VM at runtime.
 
 ### Boolean values
 
@@ -488,6 +511,23 @@ press and returns its integer key code. Stick IDs 0/1 are the first gamepad's
 left/right sticks, 3/4 the second's, then 6/7, and so on. SDL2 supplies native
 device events in the VM backend.
 
+## 12.6 SDL Window Hosting and Scroll UI
+
+`using Wm;` enables SDL2 window hosting. `Wm.Open(width, height)` opens the
+shared window used by `InputManager`, and its `Mode<Fullscreen>()`,
+`Mode<Borderless>()`, or `Mode<Windowed>()` call selects the presentation
+mode. `using InputManager;` is used alongside `Wm` when the program polls input.
+`UI.OnScroll(handler)` registers a global `func void` with parameters
+`(int mouseX, int mouseY, float scrollSpeed)`. Poll with
+`InputManager.Update()` to dispatch scroll callbacks. Mouse coordinates use
+screen coordinates until a Wm window is open, then use coordinates relative to
+that window. `Wm.isOpen` pumps SDL events and returns whether the window is
+still open; it can be used as a loop condition. `Wm.OnQuit() { ... }` registers
+a zero-argument `void` handler that runs after the SDL quit or window-close
+event. The handler can access namespace globals, but does not capture local
+variables or a class receiver. This version uses SDL2; console windows are
+planned for a later runtime backend.
+
 ---
 
 # 13. Strings
@@ -619,17 +659,25 @@ Errors should contain:
 - File name.
 - Line number.
 - Column number where possible.
+- Color-coded severity: red for errors and yellow for warnings.
 
 Example:
 
-    ERROR WBS1001
+    Error [SEM1001] in Main.wbs
+    Line 12, Column 5
     Undefined variable 'playerSpeed'.
 
-    File: Main.wbs
-    Line: 12
-    Column: 5
+    Warning [SEM9001] in Main.wbs
+    Line 14, Column 9
+    Unreachable statement: the previous statement always returns.
 
 The compiler must stop compilation when a fatal error occurs.
+
+Warnings are non-fatal diagnostics. They may be ignored and must not prevent
+bytecode generation or execution. The CLI prints the source path, line, column,
+diagnostic category, and a specific description for both severities. For
+example, unreachable statements after an unconditional `return` produce a
+warning while the program remains compilable.
 
 Runtime errors should include information about the source code location when possible.
 

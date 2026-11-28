@@ -14,6 +14,8 @@ std::string RuntimeValue::typeName()const
     if(std::holds_alternative<double>(value_))return "double";
     if(std::holds_alternative<bool>(value_))return "bool";
     if(std::holds_alternative<std::string>(value_))return "string";
+    if(const auto* vector=std::get_if<VectorValue>(&value_))return vector->kind;
+    if(std::holds_alternative<BinaryValue>(value_))return "bin";
     const auto kind=std::get<HeapReference>(value_).kind;
     switch(kind){case HeapKind::Array:return "array";case HeapKind::Object:return "object";case HeapKind::Pointer:return "pointer";}
     return "unknown";

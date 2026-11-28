@@ -12,5 +12,5 @@ std::string format(const std::string& message,const SourceLocation& location)
 }
 }
 RuntimeError::RuntimeError(std::string message,SourceLocation location)
-    :std::runtime_error(format(message,location)),location_(std::move(location)){}
+    :std::runtime_error(format(message,location)),location_(std::move(location)),description_(message){}
 }

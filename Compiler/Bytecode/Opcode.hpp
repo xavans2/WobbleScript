@@ -56,7 +56,8 @@ enum class Opcode : std::uint8_t
     LoadPointer,
     StorePointer,
     Dereference,
-    PointerCompare
+    PointerCompare,
+    VectorComponent
 };
 
 [[nodiscard]] std::string_view opcodeName(Opcode opcode) noexcept;

@@ -1,4 +1,5 @@
 #include "TypeSystem.hpp"
+#include "../../Library/StandardLibrary.hpp"
 
 namespace wobble
 {
@@ -29,13 +30,13 @@ bool TypeSystem::isBuiltin(const std::string_view type, const bool allowVoid) no
         base = base.substr(0, base.size() - 2);
     }
     while(isPointer(base))base=base.substr(0,base.size()-1);
-    return base == "int" || base == "float" || base == "double" || base == "bool" ||
-           base == "string" || base == "char" || (allowVoid && base == "void");
+    return StandardLibrary::isBuiltinType(base,allowVoid);
 }
 
 bool TypeSystem::isNumeric(const std::string_view type) noexcept
 {
-    return !isArray(type) && !isPointer(type) && (type == "int" || type == "float" || type == "double");
+    return !isArray(type) && !isPointer(type) && (type == "int" || type == "int8" ||
+           type == "int16" || type == "int32" || type == "int64" || type == "float" || type == "double");
 }
 
 bool TypeSystem::canAssign(const std::string_view target, const std::string_view source) noexcept
@@ -44,15 +45,19 @@ bool TypeSystem::canAssign(const std::string_view target, const std::string_view
     {
         return true;
     }
-    if (target == "any")
+    if (target == "var" || target == "any" || source == "var" || source == "any")
     {
         return source != "void";
     }
-    if (target == "float" && source == "int")
+    const auto integerWidth=[](const std::string_view value)->int
+    {if(value=="int8")return 8;if(value=="int16")return 16;if(value=="int32")return 32;if(value=="int"||value=="int64")return 64;return 0;};
+    const int targetWidth=integerWidth(target),sourceWidth=integerWidth(source);
+    if(targetWidth&&sourceWidth&&targetWidth>=sourceWidth)return true;
+    if (target == "float" && isNumeric(source) && source != "double")
     {
         return true;
     }
-    return target == "double" && (source == "int" || source == "float");
+    return target == "double" && isNumeric(source);
 }
 
 std::string TypeSystem::numericPromotion(const std::string_view left,
@@ -64,6 +69,7 @@ std::string TypeSystem::numericPromotion(const std::string_view left,
     }
     if (left == "double" || right == "double") return "double";
     if (left == "float" || right == "float") return "float";
+    if(left.starts_with("int")||right.starts_with("int"))return "int64";
     return "int";
 }
 } // namespace wobble

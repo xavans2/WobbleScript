@@ -485,6 +485,11 @@ std::unique_ptr<Statement> Parser::parseStatement()
         return parseReturnStatement();
     }
     if(match(TokenType::Delete))return parseDeleteStatement();
+    if(check(TokenType::Identifier)&&current().value=="Wm"&&currentIndex_+4<tokens_.size()&&
+       tokens_[currentIndex_+1].type==TokenType::Dot&&tokens_[currentIndex_+2].type==TokenType::Identifier&&
+       tokens_[currentIndex_+2].value=="OnQuit"&&tokens_[currentIndex_+3].type==TokenType::LeftParen&&
+       tokens_[currentIndex_+4].type==TokenType::RightParen)
+        return parseWmOnQuitStatement();
     if (match(TokenType::Break))
     {
         const Token token = previous();
@@ -513,6 +518,19 @@ std::unique_ptr<Statement> Parser::parseStatement()
     auto statement = std::make_unique<ExpressionStatement>(locationOf(start));
     statement->expression = parseExpression();
     consumeSemicolon("Expected ';' after expression.");
+    return statement;
+}
+
+std::unique_ptr<Statement> Parser::parseWmOnQuitStatement()
+{
+    const Token start=advance();
+    consume(TokenType::Dot,"Expected '.' after Wm.");
+    consume(TokenType::Identifier,"Expected OnQuit after Wm.");
+    consume(TokenType::LeftParen,"Expected '(' after Wm.OnQuit.");
+    consume(TokenType::RightParen,"Wm.OnQuit takes no arguments.");
+    if(!check(TokenType::LeftBrace))throw error(current(),"Expected a '{ ... }' event block after Wm.OnQuit().");
+    auto statement=std::make_unique<WmOnQuitStatement>(locationOf(start));
+    statement->body=parseBlock();
     return statement;
 }
 
@@ -794,7 +812,15 @@ std::unique_ptr<Expression> Parser::parsePostfix()
             auto access = std::make_unique<MemberAccessExpression>(location);
             access->object = std::move(expression);
             access->member = member.value;
-            expression = std::move(access);
+            if(member.value=="Mode"&&match(TokenType::Less))
+            {
+                const Token& mode=consume(TokenType::Identifier,"Expected Fullscreen, Borderless, or Windowed after Mode<.");
+                consume(TokenType::Greater,"Expected '>' after window mode.");
+                consume(TokenType::LeftParen,"Expected '(' after window mode.");
+                consume(TokenType::RightParen,"Expected ')' after window mode.");
+                auto call=std::make_unique<FunctionCallExpression>(location);call->callee=std::move(access);call->genericArgument=mode.value;expression=std::move(call);
+            }
+            else expression = std::move(access);
         }
         else if(match(TokenType::Arrow))
         {

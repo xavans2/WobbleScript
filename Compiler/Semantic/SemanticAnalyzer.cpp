@@ -1,5 +1,6 @@
 #include "SemanticAnalyzer.hpp"
 #include "../../Runtime/Input/KeyCodes.hpp"
+#include "../../Library/StandardLibrary.hpp"
 
 #include <algorithm>
 #include <sstream>
@@ -69,21 +70,38 @@ SemanticResult SemanticAnalyzer::analyze(const Program& program)
         {
             if(const auto* usingDecl=dynamic_cast<const UsingDeclaration*>(declaration.get()))
             {
-                if(usingDecl->name!="Mm"&&usingDecl->name!="InputManager")report("SEM7001","Unknown namespace import '"+usingDecl->name+"'.",usingDecl->location);
+                if(usingDecl->name!="Mm"&&usingDecl->name!="InputManager"&&usingDecl->name!="Wm")report("SEM7001","Unknown namespace import '"+usingDecl->name+"'.",usingDecl->location);
                 else if(!imported.insert(usingDecl->name).second)report("SEM7002","Duplicate namespace import '"+usingDecl->name+"'.",usingDecl->location);
             }
             if(const auto* space=dynamic_cast<const NamespaceDeclaration*>(declaration.get()))self(self,space->declarations);
         }
     };
     validateImports(validateImports,program.declarations);
+    wmImported_=imported.contains("Wm");
     registerBuiltins();
     registerMathBuiltins();
     if(mmImported_)registerMmBuiltins();
     if(inputManagerImported_)registerInputBuiltins();
+    if(imported.contains("Wm"))registerWmBuiltins();
     registerDeclarations(program.declarations, *globalScope_);
     analyzeDeclarations(program.declarations, *globalScope_);
     currentScope_ = nullptr;
-    return SemanticResult{std::move(errors_)};
+    return SemanticResult{std::move(errors_),std::move(warnings_)};
+}
+
+void SemanticAnalyzer::registerWmBuiltins()
+{
+    const auto makeNamespace=[&](Scope& parent,const std::string& name)
+    {Scope* scope=parent.createChild(ScopeKind::Namespace,name);Symbol ns;ns.name=name;ns.kind=SymbolKind::Namespace;ns.dataType=name;ns.location={"<builtin>",1,1};ns.associatedScope=scope;static_cast<void>(parent.define(std::move(ns)));return scope;};
+    Scope* wm=makeNamespace(*globalScope_,"Wm");
+    Scope* ui=makeNamespace(*globalScope_,"UI");
+    for(const auto& entry:StandardLibrary::functions())if(entry.module=="Wm")
+    {
+        Scope* destination=entry.nameSpace=="Wm"?wm:ui;
+        Symbol symbol;symbol.name=std::string(entry.name);symbol.kind=SymbolKind::Function;symbol.returnType=std::string(entry.returnType);symbol.location={"<builtin>",1,1};
+        for(std::size_t i=0;i<entry.parameterTypes.size();++i)symbol.parameters.push_back({"arg"+std::to_string(i),std::string(entry.parameterTypes[i]),{"<builtin>",1,1}});
+        static_cast<void>(destination->define(std::move(symbol)));
+    }
 }
 
 void SemanticAnalyzer::reset()
@@ -94,8 +112,10 @@ void SemanticAnalyzer::reset()
     currentFunction_ = nullptr;
     mmImported_ = false;
     inputManagerImported_ = false;
+    wmImported_ = false;
     loopDepth_ = 0;
     errors_.clear();
+    warnings_.clear();
     reportedErrors_.clear();
     namespaceScopes_.clear();
     classScopes_.clear();
@@ -125,27 +145,19 @@ bool SemanticAnalyzer::containsInputManagerImport(const std::vector<std::unique_
 
 void SemanticAnalyzer::registerBuiltins()
 {
-    const auto defineBuiltin = [this](std::string name, std::string returnType,
-                                      std::vector<SymbolParameter> parameters,
-                                      const bool variadic = false)
+    for(const auto& entry:StandardLibrary::functions())
     {
+        if(entry.module!="Core")continue;
         Symbol symbol;
-        symbol.name = std::move(name);
+        symbol.name = std::string(entry.name);
         symbol.kind = SymbolKind::Function;
-        symbol.returnType = std::move(returnType);
+        symbol.returnType = std::string(entry.returnType);
         symbol.location = SourceLocation{"<builtin>", 1, 1};
-        symbol.parameters = std::move(parameters);
-        symbol.variadic = variadic;
+        for(std::size_t i=0;i<entry.parameterTypes.size();++i)
+            symbol.parameters.push_back({"arg"+std::to_string(i),std::string(entry.parameterTypes[i]),{"<builtin>",1,1}});
+        symbol.variadic = entry.variadic;
         static_cast<void>(globalScope_->define(std::move(symbol)));
-    };
-
-    defineBuiltin("print", "void", {}, true);
-    defineBuiltin("warn", "void", {}, true);
-    defineBuiltin("err", "void", {}, true);
-    defineBuiltin("input", "string", {{"prompt", "string", {"<builtin>", 1, 1}}});
-    defineBuiltin("toInt", "int", {{"value", "string", {"<builtin>", 1, 1}}});
-    defineBuiltin("toFloat", "float", {{"value", "string", {"<builtin>", 1, 1}}});
-    defineBuiltin("toString", "string", {{"value", "any", {"<builtin>", 1, 1}}});
+    }
 }
 
 void SemanticAnalyzer::registerMathBuiltins()
@@ -153,15 +165,12 @@ void SemanticAnalyzer::registerMathBuiltins()
     Scope* scope=globalScope_->createChild(ScopeKind::Namespace,"Math");
     Symbol ns;ns.name="Math";ns.kind=SymbolKind::Namespace;ns.dataType="Math";ns.location={"<builtin>",1,1};ns.associatedScope=scope;
     static_cast<void>(globalScope_->define(std::move(ns)));
-    const auto define=[&](const std::string& name,const std::string& result,const std::vector<std::string>& parameters)
+    for(const auto& entry:StandardLibrary::functions())if(entry.module=="Math")
     {
-        Symbol symbol;symbol.name=name;symbol.kind=SymbolKind::Function;symbol.returnType=result;symbol.location={"<builtin>",1,1};
-        for(std::size_t i=0;i<parameters.size();++i)symbol.parameters.push_back({"arg"+std::to_string(i),parameters[i],{"<builtin>",1,1}});
+        Symbol symbol;symbol.name=std::string(entry.name);symbol.kind=SymbolKind::Function;symbol.returnType=std::string(entry.returnType);symbol.location={"<builtin>",1,1};
+        for(std::size_t i=0;i<entry.parameterTypes.size();++i)symbol.parameters.push_back({"arg"+std::to_string(i),std::string(entry.parameterTypes[i]),{"<builtin>",1,1}});
         static_cast<void>(scope->define(std::move(symbol)));
-    };
-    for(const auto* name:{"Sin","Cos","Tan","Sqrt","sqrt","Abs","Floor","Ceil","Round","Log","Exp","Random"})
-        define(name,"double",name==std::string("Random")?std::vector<std::string>{}:std::vector<std::string>{"double"});
-    for(const auto* name:{"Pow","Min","Max","RandomRange"})define(name,"double",{"double","double"});
+    }
 }
 
 void SemanticAnalyzer::registerInputBuiltins()
@@ -175,18 +184,14 @@ void SemanticAnalyzer::registerInputBuiltins()
     Scope* manager=makeNamespace("InputManager");
     Scope* input=makeNamespace("Input");
     Scope* codes=makeNamespace("KeyCode");
-    const auto defineFunction=[&](Scope& scope,const std::string& name,const std::string& result,
-                                  const std::vector<std::string>& params)
+    for(const auto& entry:StandardLibrary::functions())if(entry.module=="InputManager")
     {
-        Symbol symbol;symbol.name=name;symbol.kind=SymbolKind::Function;symbol.returnType=result;symbol.location={"<builtin>",1,1};
-        for(std::size_t i=0;i<params.size();++i)symbol.parameters.push_back({"arg"+std::to_string(i),params[i],{"<builtin>",1,1}});
-        static_cast<void>(scope.define(symbol));return symbol;
-    };
-    const auto key=defineFunction(*manager,"key","InputKeyState",{"int"});
-    const auto wait=defineFunction(*manager,"WaitForInput","int",{});
-    static_cast<void>(globalScope_->define(key));static_cast<void>(globalScope_->define(wait));
-    defineFunction(*manager,"Update","void",{});
-    defineFunction(*input,"Stick","InputStick",{"int"});
+        Scope* destination=entry.nameSpace=="InputManager"?manager:input;
+        Symbol symbol;symbol.name=std::string(entry.name);symbol.kind=SymbolKind::Function;symbol.returnType=std::string(entry.returnType);symbol.location={"<builtin>",1,1};
+        for(std::size_t i=0;i<entry.parameterTypes.size();++i)symbol.parameters.push_back({"arg"+std::to_string(i),std::string(entry.parameterTypes[i]),{"<builtin>",1,1}});
+        static_cast<void>(destination->define(symbol));
+        if(entry.nameSpace=="InputManager"&&(entry.name=="key"||entry.name=="WaitForInput"))static_cast<void>(globalScope_->define(std::move(symbol)));
+    }
     for(const auto& [name,value]:KeyCode::Constants)
     {
         if(name.empty())continue;
@@ -200,9 +205,8 @@ void SemanticAnalyzer::registerMmBuiltins()
     Scope* scope=globalScope_->createChild(ScopeKind::Namespace,"Mm");
     Symbol ns;ns.name="Mm";ns.kind=SymbolKind::Namespace;ns.dataType="Mm";ns.location={"<builtin>",1,1};ns.associatedScope=scope;
     static_cast<void>(globalScope_->define(std::move(ns)));
-    const auto define=[&](const std::string& name,const std::string& result)
-    {Symbol symbol;symbol.name=name;symbol.kind=SymbolKind::Function;symbol.returnType=result;symbol.location={"<builtin>",1,1};static_cast<void>(scope->define(std::move(symbol)));};
-    define("collect","void");define("getAllocatedBytes","int");define("getObjectCount","int");define("getCollectionCount","int");
+    for(const auto& entry:StandardLibrary::functions())if(entry.module=="Mm")
+    {Symbol symbol;symbol.name=std::string(entry.name);symbol.kind=SymbolKind::Function;symbol.returnType=std::string(entry.returnType);symbol.location={"<builtin>",1,1};static_cast<void>(scope->define(std::move(symbol)));}
 }
 
 void SemanticAnalyzer::registerDeclarations(
@@ -608,6 +612,8 @@ bool SemanticAnalyzer::analyzeBlock(const BlockStatement& block, Scope& parentSc
         {
             continue;
         }
+        if(definitelyReturns)
+            reportWarning("SEM9001","Unreachable statement: the previous statement always returns.",statement->location);
         const bool statementReturns = analyzeStatement(*statement);
         if (!definitelyReturns && statementReturns)
         {
@@ -620,6 +626,21 @@ bool SemanticAnalyzer::analyzeBlock(const BlockStatement& block, Scope& parentSc
 
 bool SemanticAnalyzer::analyzeStatement(const Statement& statement)
 {
+    if(const auto* quit=dynamic_cast<const WmOnQuitStatement*>(&statement))
+    {
+        if(!wmImported_)report("SEM7001","Wm.OnQuit requires 'using Wm;'.",quit->location);
+        Scope* namespaceScope=currentScope_;
+        while(namespaceScope&&namespaceScope->kind()!=ScopeKind::Namespace&&namespaceScope->kind()!=ScopeKind::Global)
+            namespaceScope=namespaceScope->parent();
+        if(!namespaceScope)namespaceScope=globalScope_.get();
+        Scope* previousScope=currentScope_;Symbol* previousFunction=currentFunction_;
+        Scope* previousClass=currentClassScope_;const std::size_t previousLoopDepth=loopDepth_;
+        Symbol callback;callback.name="Wm.OnQuit callback";callback.kind=SymbolKind::Function;callback.returnType="void";
+        currentScope_=namespaceScope;currentFunction_=&callback;currentClassScope_=nullptr;loopDepth_=0;
+        if(quit->body)static_cast<void>(analyzeBlock(*quit->body,*namespaceScope));
+        currentScope_=previousScope;currentFunction_=previousFunction;currentClassScope_=previousClass;loopDepth_=previousLoopDepth;
+        return false;
+    }
     if (const auto* block = dynamic_cast<const BlockStatement*>(&statement))
     {
         return analyzeBlock(*block, *currentScope_);
@@ -853,6 +874,9 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeMemberAccess(
         return {};
     }
 
+    if(object.namespaceScope&&object.namespaceScope->name()=="Wm"&&expression.member=="isOpen")
+        return ExpressionInfo{"bool",nullptr,nullptr,false};
+
     if(object.type=="InputKeyState"&&(expression.member=="isPressed"||
        expression.member=="wasPressedThisFrame"||expression.member=="isReleased"))
         return ExpressionInfo{"bool",nullptr,nullptr,false};
@@ -860,6 +884,10 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeMemberAccess(
         return ExpressionInfo{"InputStickRead",nullptr,nullptr,false};
     if(object.type=="InputStickRead"&&(expression.member=="X"||expression.member=="Y"))
         return ExpressionInfo{"float",nullptr,nullptr,false};
+    if((object.type=="Vector2"&&(expression.member=="X"||expression.member=="Y"))||
+       (object.type=="Vector3"&&(expression.member=="X"||expression.member=="Y"||expression.member=="Z"))||
+       ((object.type=="Vector4"||object.type=="Color")&&(expression.member=="X"||expression.member=="Y"||expression.member=="Z"||expression.member=="W"||expression.member=="R"||expression.member=="G"||expression.member=="B"||expression.member=="A")))
+        return ExpressionInfo{"double",nullptr,nullptr,false};
 
     if (expression.member == "Length" && object.type.size() >= 2 &&
         object.type.compare(object.type.size() - 2, 2, "[]") == 0)
@@ -955,6 +983,29 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeArrayAccess(
 SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeCall(
     const FunctionCallExpression& expression)
 {
+    if(!expression.genericArgument.empty())
+    {
+        const auto* mode=dynamic_cast<const MemberAccessExpression*>(expression.callee.get());
+        if(!mode||mode->member!="Mode"||mode->throughPointer)
+        {report("SEM1002","Window mode syntax is only valid after Wm.Open(...).",expression.location);return {};}
+        if(expression.genericArgument!="Fullscreen"&&expression.genericArgument!="Borderless"&&expression.genericArgument!="Windowed")
+            report("SEM7003","Unknown window mode '"+expression.genericArgument+"'.",expression.location);
+        const auto window=mode->object?analyzeExpression(*mode->object):ExpressionInfo{};
+        if(window.type!="WmWindow"&&window.type!=UnknownType)report("SEM7003","Mode can only be set on a Wm window.",expression.location);
+        return {"WmWindow",nullptr,nullptr,false};
+    }
+    if(const auto* member=dynamic_cast<const MemberAccessExpression*>(expression.callee.get());member&&member->member=="OnScroll")
+    {
+        const auto* ui=dynamic_cast<const IdentifierExpression*>(member->object.get());
+        if(ui&&ui->name=="UI")
+        {
+            if(expression.arguments.size()!=1)report("SEM1004","UI.OnScroll expects one callback function.",expression.location);
+            else if(const auto* handler=dynamic_cast<const IdentifierExpression*>(expression.arguments[0].get()))
+            {Symbol* function=currentScope_?currentScope_->lookup(handler->name):nullptr;if(!isCallable(function))report("SEM1002","UI.OnScroll requires a function name.",handler->location);else if(function->returnType!="void"||function->parameters.size()!=3||function->parameters[0].type!="int"||function->parameters[1].type!="int"||function->parameters[2].type!="float")report("SEM7003","OnScroll callback signature must be func void Name(int mouseX, int mouseY, float scrollSpeed).",handler->location);}
+            else report("SEM1002","UI.OnScroll requires a function name.",expression.arguments[0]?expression.arguments[0]->location:expression.location);
+            return {"void",nullptr,nullptr,false};
+        }
+    }
     Symbol* function = nullptr;
     if (const auto* identifier = dynamic_cast<const IdentifierExpression*>(expression.callee.get()))
     {
@@ -1076,6 +1127,7 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeAssignment(
 
     if (expression.op == "=")
     {
+        if(target.type=="var") return target;
         if (!TypeSystem::canAssign(target.type, value.type)&&!compatiblePointerCreation(target.type,expression.value.get()))
         {
             report("SEM2001", "Cannot assign " + value.type + " to " + target.type + ".",
@@ -1083,6 +1135,7 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeAssignment(
         }
         return target;
     }
+    if(target.type=="var")return target;
 
     std::string operationType;
     if (expression.op == "+=" && target.type == "string" && value.type == "string")
@@ -1114,6 +1167,15 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeBinary(
     {
         return {};
     }
+    if(left.type=="var"||right.type=="var")
+    {
+        if(expression.op=="=="||expression.op=="!="||expression.op=="<"||expression.op==">"||
+           expression.op=="<="||expression.op==">="||expression.op=="&&"||expression.op=="||")
+            return {"bool",nullptr,nullptr,false};
+        return {"var",nullptr,nullptr,false};
+    }
+    if(left.type==right.type&&(left.type=="Vector2"||left.type=="Vector3"||left.type=="Vector4")&&
+       (expression.op=="+"||expression.op=="-")) return {left.type,nullptr,nullptr,false};
 
     if (expression.op == "&&" || expression.op == "||")
     {
@@ -1375,5 +1437,13 @@ void SemanticAnalyzer::report(const std::string& code, const std::string& descri
     {
         errors_.emplace_back(code, description, location);
     }
+}
+
+void SemanticAnalyzer::reportWarning(const std::string& code,const std::string& description,
+                                     const SourceLocation& location)
+{
+    const auto found=std::find_if(warnings_.begin(),warnings_.end(),[&](const Diagnostic& warning)
+    {return warning.code==code&&warning.location.filename==location.filename&&warning.location.line==location.line&&warning.location.column==location.column&&warning.description==description;});
+    if(found==warnings_.end())warnings_.push_back({code,description,location});
 }
 } // namespace wobble

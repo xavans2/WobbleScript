@@ -89,7 +89,8 @@ struct Bytecode
 
 struct BytecodeError : std::runtime_error
 {
-    explicit BytecodeError(const std::string& message, SourceLocation location = {});
+    explicit BytecodeError(std::string message, SourceLocation location = {});
     SourceLocation location;
+    std::string description;
 };
 } // namespace wobble

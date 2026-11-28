@@ -186,7 +186,7 @@ void testInputManagerLibrary()
     const auto valid=analyze("using InputManager; namespace Main { class Program { void Main() { "
         "bool down = key(KeyCode.Space).isPressed; bool tapped = InputManager.key(KeyCode.GamepadA).wasPressedThisFrame; "
         "bool up = key(KeyCode.MouseLeft).isReleased; float x = Input.Stick(0).Read.X; "
-        "float y = Input.Stick(4).Read.Y; int code = WaitForInput(); InputManager.Update(); } } }");
+        "float y = Input.Stick(4).Read.Y; int code = WaitForInput(); int f12 = KeyCode.F12; InputManager.Update(); } } }");
     expect(valid.successful(), "InputManager keyboard, mouse, gamepad and stick expressions are accepted");
     const auto missingImport=analyze("void Test() { int code = WaitForInput(); }");
     expect(hasError(missingImport,"Undefined function 'WaitForInput'"), "InputManager requires explicit import");

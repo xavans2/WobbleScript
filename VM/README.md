@@ -76,7 +76,7 @@ The VM handles every opcode currently declared in `Compiler/Bytecode/Opcode.hpp`
 `NOT`, `JUMP`, `JUMP_IF_FALSE`, `JUMP_IF_TRUE`, `CALL`, `RETURN`, `POP`,
 `DUP`, `NEW_OBJECT`, `GET_FIELD`, `SET_FIELD`, `NEW_ARRAY`, `ARRAY_GET`,
 `ARRAY_SET`, `ARRAY_LENGTH`, `ALLOC`, `FREE`, `CONVERT_FLOAT`,
-`CONVERT_DOUBLE`, and `HALT`.
+`CONVERT_DOUBLE`, `VECTOR_COMPONENT`, and `HALT`.
 
 The compiler emits typed pointer allocation, load, store, dereference, compare,
 and free operations for source pointer expressions. Raw byte `ALLOC` remains
