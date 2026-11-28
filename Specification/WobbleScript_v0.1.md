@@ -777,6 +777,7 @@ namespace Main
 - Strings.
 - Files.
 - Collections.
+- Mm -- does automatic memory management using Mm.start(); and Mm.stop();, without, you'll need to do this by yourself.
 
 ### Phase 7: Cross-platform
 
