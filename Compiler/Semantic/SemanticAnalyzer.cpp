@@ -874,7 +874,8 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeMemberAccess(
         return {};
     }
 
-    if(object.namespaceScope&&object.namespaceScope->name()=="Wm"&&expression.member=="isOpen")
+    if(object.namespaceScope&&object.namespaceScope->name()=="Wm"&&
+       (expression.member=="isOpen"||expression.member=="isAvailable"))
         return ExpressionInfo{"bool",nullptr,nullptr,false};
 
     if(object.type=="InputKeyState"&&(expression.member=="isPressed"||

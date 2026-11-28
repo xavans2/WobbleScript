@@ -28,6 +28,7 @@ public:
     [[nodiscard]] float stickY(std::int32_t stickId) const;
     [[nodiscard]] std::int32_t waitForInput();
     [[nodiscard]] bool available() const noexcept;
+    [[nodiscard]] static bool windowBackendAvailable() noexcept;
     [[nodiscard]] bool isWindowOpen() const noexcept;
     [[nodiscard]] bool takeQuitEvent() noexcept;
     [[nodiscard]] bool openWindow(std::int32_t width, std::int32_t height);

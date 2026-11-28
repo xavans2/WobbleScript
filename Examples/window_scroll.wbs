@@ -6,18 +6,27 @@ func void OnScroll(int mouseX, int mouseY, float scrollSpeed)
     print("Scrolled at", mouseX, mouseY, "speed", scrollSpeed);
 }
 
+func void OnQuit()
+{
+    print("Window is closing");
+}
+
 namespace Main
 {
     class Program
     {
         void Main()
         {
-            Wm.Open(1280, 720).Mode<Windowed>();
-            UI.OnScroll(OnScroll);
-
-            while (true)
+            if (Wm.isAvailable)
             {
-                InputManager.Update();
+                Wm.Open(1280, 720).Mode<Windowed>();
+                UI.OnScroll(OnScroll);
+                Wm.OnQuit() { OnQuit(); }
+
+                while (Wm.isOpen)
+                {
+                    InputManager.Update();
+                }
             }
         }
     }

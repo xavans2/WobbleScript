@@ -45,6 +45,7 @@ const std::vector<StandardLibraryFunction>& StandardLibrary::functions()
 
         {"Wm","Wm","Open","WmWindow",{"int","int"}},
         {"Wm","Wm","SetMode","WmWindow",{"WmWindow","int"}},
+        {"Wm","Wm","isAvailable","bool",{}},
         {"Wm","Wm","isOpen","bool",{}},
         {"Wm","Wm","OnQuit","void",{"int"}},
         {"Wm","UI","OnScroll","void",{"any"}}

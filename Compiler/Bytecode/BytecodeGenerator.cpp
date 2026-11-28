@@ -420,7 +420,7 @@ std::string BytecodeGenerator::typeOf(const Expression& e) const
     if(const auto* b=dynamic_cast<const BinaryExpression*>(&e)){if(b->op=="=="||b->op=="!="||b->op=="<"||b->op==">"||b->op=="<="||b->op==">="||b->op=="&&"||b->op=="||")return "bool";const auto l=typeOf(*b->left),r=typeOf(*b->right);if(l=="var"||r=="var")return "var";if(l=="Vector2"||l=="Vector3"||l=="Vector4")return l;if(l=="double"||r=="double")return "double";if(l=="float"||r=="float")return "float";return TypeSystem::numericPromotion(l,r).empty()?l:TypeSystem::numericPromotion(l,r);}
     if(const auto* m=dynamic_cast<const MemberAccessExpression*>(&e))
     {
-        if(const auto* id=dynamic_cast<const IdentifierExpression*>(m->object.get());id&&id->name=="Wm"&&m->member=="isOpen")return "bool";
+        if(const auto* id=dynamic_cast<const IdentifierExpression*>(m->object.get());id&&id->name=="Wm"&&(m->member=="isOpen"||m->member=="isAvailable"))return "bool";
         if(m->member=="Length")return "int";
         if(inputManagerEnabled_)
         {
@@ -559,8 +559,8 @@ std::string BytecodeGenerator::emitExpression(const Expression& e)
     }
     if(const auto* m=dynamic_cast<const MemberAccessExpression*>(&e))
     {
-        if(const auto* id=dynamic_cast<const IdentifierExpression*>(m->object.get());id&&id->name=="Wm"&&m->member=="isOpen")
-        {emit(Opcode::Call,e.location,{functionIds_.at("Wm.isOpen"),0});return "bool";}
+        if(const auto* id=dynamic_cast<const IdentifierExpression*>(m->object.get());id&&id->name=="Wm"&&(m->member=="isOpen"||m->member=="isAvailable"))
+        {emit(Opcode::Call,e.location,{functionIds_.at("Wm."+m->member),0});return "bool";}
         if(m->member=="Length"){emitExpression(*m->object);emit(Opcode::ArrayLength,e.location);return "int";}
         const auto ownerType=typeOf(*m->object);
         if(ownerType=="Vector2"||ownerType=="Vector3"||ownerType=="Vector4"||ownerType=="Color")

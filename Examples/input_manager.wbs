@@ -18,8 +18,8 @@ namespace Main {
             float secondPadRightX = Input.Stick(4).Read.X;
             print("left stick", leftX, leftY, "second gamepad right X", secondPadRightX);
 
-            int inputCode = WaitForInput();
-            print("Received input code", inputCode);
+            // WaitForInput() blocks until a device event arrives. Keep this
+            // example non-blocking so it also runs on hosts without SDL2.
         }
     }
 }

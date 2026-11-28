@@ -6,13 +6,17 @@ namespace Main
     {
         void Main()
         {
-            bool running = true;
             err("An error occurred");
             warn("A warning occurred");
             print("Program started");
-            while (Wm.isOpen)
+            if (Wm.isAvailable)
             {
-                // add code here
+                Wm.Open(640, 480).Mode<Windowed>();
+                Wm.OnQuit() { print("Test window closed"); }
+                while (Wm.isOpen)
+                {
+                    // Wm.isOpen keeps processing window close events.
+                }
             }
         }
     }

@@ -521,7 +521,9 @@ mode. `using InputManager;` is used alongside `Wm` when the program polls input.
 `(int mouseX, int mouseY, float scrollSpeed)`. Poll with
 `InputManager.Update()` to dispatch scroll callbacks. Mouse coordinates use
 screen coordinates until a Wm window is open, then use coordinates relative to
-that window. `Wm.isOpen` pumps SDL events and returns whether the window is
+that window. `Wm.isAvailable` reports whether this build has the SDL2 window
+backend. Check it before calling `Wm.Open` in portable examples.
+`Wm.isOpen` pumps SDL events and returns whether the window is
 still open; it can be used as a loop condition. `Wm.OnQuit() { ... }` registers
 a zero-argument `void` handler that runs after the SDL quit or window-close
 event. The handler can access namespace globals, but does not capture local

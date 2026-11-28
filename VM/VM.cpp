@@ -280,6 +280,11 @@ void VirtualMachine::invokeNative(const FunctionMetadata& function,std::vector<R
     const std::string nameSpace=bytecode_.stringTable.at(function.nameSpace);
     if(nameSpace=="Wm")
     {
+        if(name=="isAvailable")
+        {
+            if(!arguments.empty())throw RuntimeError("Wm.isAvailable expects no arguments.",loc);
+            stack_.push(RuntimeValue(InputManager::windowBackendAvailable()),loc);return;
+        }
         if(name=="Open")
         {
             if(arguments.size()!=2||!arguments[0].isNumber()||!arguments[1].isNumber())throw RuntimeError("Wm.Open expects width and height integers.",loc);

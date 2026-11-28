@@ -118,12 +118,14 @@ Run with `--memory-stats` to inspect heap usage:
   `Color(r, g, b, a)` create component values. Components use `.X`, `.Y`, `.Z`,
   `.W` (or `.R`, `.G`, `.B`, `.A` for colors). Matching vectors support `+` and
   `-`.
-- `using Wm;` enables `Wm.Open(width, height).Mode<Windowed>()`, with
+- `using Wm;` enables `Wm.isAvailable`, `Wm.Open(width, height).Mode<Windowed>()`, with
   `Fullscreen` and `Borderless` as the other modes. `UI.OnScroll(handler)`
   registers a `func void` handler with parameters `(int mouseX, int mouseY,
   float scrollSpeed)`. Call `InputManager.Update()` in the frame loop to pump
   SDL events. `Wm.isOpen` pumps events and reports whether the window remains
   open, so it can drive a loop such as `while (Wm.isOpen) { ... }`.
+  Check `Wm.isAvailable` before opening a window on builds where SDL2 is
+  optional. `InputManager.WaitForInput()` blocks until a device event arrives.
   `Wm.OnQuit() { ... }` registers a no-argument handler that runs after the
   window close event. Handlers can read namespace globals, but do not capture
   function locals or a class receiver. Scroll coordinates are screen-based

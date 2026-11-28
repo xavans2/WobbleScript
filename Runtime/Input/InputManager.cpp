@@ -165,6 +165,14 @@ bool InputManager::available()const noexcept
     return false;
 #endif
 }
+bool InputManager::windowBackendAvailable()noexcept
+{
+#ifdef WOBBLE_HAS_SDL2
+    return true;
+#else
+    return false;
+#endif
+}
 bool InputManager::isWindowOpen()const noexcept
 {
 #ifdef WOBBLE_HAS_SDL2
