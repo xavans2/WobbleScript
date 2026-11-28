@@ -14,8 +14,8 @@ The SDK bundles below are local build artifacts in [`dist/`](dist/). They are
 not hosted on GitHub yet, so the links work in this checkout and will become
 public download links only after the files are uploaded to a release.
 
-| Platform                    | ZIP                                                       | TAR.GZ                                                       |
-| --------------------------- | --------------------------------------------------------- | ------------------------------------------------------------ |
+| Platform                    | ZIP                                                        | TAR.GZ                                                        |
+| --------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------- |
 | macOS Intel (x64)           | [Download](dist/WobbleScript-SDK-26.0.1-Darwin-x86_64.zip) | [Download](dist/WobbleScript-SDK-26.0.1-Darwin-x86_64.tar.gz) |
 | macOS Apple Silicon (ARM64) | [Download](dist/WobbleScript-SDK-26.0.1-Darwin-arm64.zip)  | [Download](dist/WobbleScript-SDK-26.0.1-Darwin-arm64.tar.gz)  |
 
@@ -29,7 +29,7 @@ for installation and the current platform/runtime limitations.
 Yes—the VS Code extension is implemented and packaged. Its identifier is
 `wobblabs.wobblescript`.
 
-- [Installable VSIX package](EditorSupport/vscode/wobblescript-26.0.1.vsix)
+- [Visual Studio Code Marketplace](https://marketplace.visualstudio.com/items?itemName=Wobblabs.wobblescript)
 - [Extension source and setup guide](EditorSupport/vscode/README.md)
 
 The extension includes `.wbs` syntax highlighting and a selectable file icon,
