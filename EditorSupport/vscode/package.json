@@ -2,7 +2,7 @@
   "name": "wobblescript",
   "displayName": "WobbleScript Essentials",
   "description": "WobbleScript language support, diagnostics, SDK tools, and project commands.",
-  "version": "26.0.1",
+  "version": "26.0.2",
   "publisher": "Wobblabs",
   "license": "UNLICENSED",
   "repository": {

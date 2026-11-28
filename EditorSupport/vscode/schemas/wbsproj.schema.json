@@ -7,7 +7,7 @@
   "required": ["name", "entry"],
   "properties": {
     "name": {"type":"string","minLength":1},
-    "version": {"type":"string","default":"26.0.1"},
+    "version": {"type":"string","default":"26.0.2"},
     "entry": {"type":"string","description":"Entry source file, relative to the project root."},
     "sourceDirectories": {"type":"array","items":{"type":"string"},"default":["."]},
     "output": {"type":"string","description":"Output WBC path, relative to the project root."},

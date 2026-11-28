@@ -235,7 +235,7 @@ export function activate(context: vscode.ExtensionContext): void {
         items.push(item);
       }
       return items;
-    } }, '"', ':', ',')
+    } }, '"', ':', ','
   ));
   context.subscriptions.push(vscode.languages.registerCodeActionsProvider(
     { language: 'wobblescript', scheme: 'file' },

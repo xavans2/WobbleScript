@@ -46,6 +46,16 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${ENVIRONMENT} "${WOBBLESCRIPT
 if(NOT RESULT EQUAL 0 OR NOT EXISTS "${TEST_ROOT}/CreatedPkg/CreatedPkg.wbspkg")
     message(FATAL_ERROR "package template generation failed: ${OUTPUT}${ERROR}")
 endif()
+file(WRITE "${TEST_ROOT}/confirm-publish.txt" "y\n")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${ENVIRONMENT} "${WOBBLESCRIPT}" publish
+    WORKING_DIRECTORY "${TEST_ROOT}/CreatedPkg" INPUT_FILE "${TEST_ROOT}/confirm-publish.txt"
+    RESULT_VARIABLE RESULT OUTPUT_VARIABLE OUTPUT ERROR_VARIABLE ERROR)
+if(NOT RESULT EQUAL 0 OR NOT EXISTS "${REGISTRY}/packages/CreatedPkg/1.0.0/CreatedPkg.wbspkg")
+    message(FATAL_ERROR "confirmed local package publish failed: ${OUTPUT}${ERROR}")
+endif()
+run_project_command("${APP}" search CreatedPkg)
+run_project_command("${APP}" info CreatedPkg)
+run_project_command("${TEST_ROOT}/CreatedPkg" pack --list)
 execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${ENVIRONMENT} "${WOBBLESCRIPT}" pack
     WORKING_DIRECTORY "${TEST_ROOT}/CreatedPkg" RESULT_VARIABLE RESULT OUTPUT_VARIABLE OUTPUT ERROR_VARIABLE ERROR)
 if(NOT RESULT EQUAL 0 OR NOT EXISTS "${TEST_ROOT}/CreatedPkg-1.0.0.wpk")

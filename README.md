@@ -5,7 +5,7 @@ a native C++20 compiler, a versioned portable bytecode format, and the Wobble
 Virtual Machine (WVM). This repository also contains project templates, a
 debugger, an optimizer, runtime libraries, and VS Code support.
 
-WobbleScript releases use `year.major.minor` versions. For example, `26.0.1`
+WobbleScript releases use `year.major.minor` versions. For example, `26.0.2`
 means year 2026, major version 0, minor release 1.
 
 ## SDK downloads
@@ -16,8 +16,8 @@ public download links only after the files are uploaded to a release.
 
 | Platform                    | ZIP                                                        | TAR.GZ                                                        |
 | --------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------- |
-| macOS Intel (x64)           | [Download](dist/WobbleScript-SDK-26.0.1-Darwin-x86_64.zip) | [Download](dist/WobbleScript-SDK-26.0.1-Darwin-x86_64.tar.gz) |
-| macOS Apple Silicon (ARM64) | [Download](dist/WobbleScript-SDK-26.0.1-Darwin-arm64.zip)  | [Download](dist/WobbleScript-SDK-26.0.1-Darwin-arm64.tar.gz)  |
+| macOS Intel (x64)           | [Download](dist/WobbleScript-SDK-26.0.2-Darwin-x86_64.zip) | [Download](dist/WobbleScript-SDK-26.0.2-Darwin-x86_64.tar.gz) |
+| macOS Apple Silicon (ARM64) | [Download](dist/WobbleScript-SDK-26.0.2-Darwin-arm64.zip)  | [Download](dist/WobbleScript-SDK-26.0.2-Darwin-arm64.tar.gz)  |
 
 Verify these files with the [SHA-256 checksums](dist/SHA256SUMS.txt). Windows
 and Linux SDK packages are configured to build in [GitHub Actions](.github/workflows/ci.yml),

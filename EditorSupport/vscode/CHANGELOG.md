@@ -1,5 +1,12 @@
 # Changelog
 
+## 26.0.2
+
+- Added SemVer package resolution, local registry support, safe package archives, project-local installs, checksummed lock files, cache management, and package CLI commands.
+- Integrated locked package entry points with the existing import resolver.
+- Added package manifest schema, VS Code package actions, dependency completion, and missing-import quick fixes.
+- Documented the local registry and the hosted registry protocol; HTTPS registry transport is not yet available.
+
 ## 26.0.1
 
 - Added WobbleScript language support, snippets, and the existing IntelliSense providers.
