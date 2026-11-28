@@ -1,0 +1,19 @@
+namespace Main
+{
+    func int factorial(int value)
+    {
+        if (value <= 1)
+        {
+            return 1;
+        }
+        return value * factorial(value - 1);
+    }
+
+    class Program
+    {
+        void Main()
+        {
+            print("factorial(6) =", factorial(6));
+        }
+    }
+}

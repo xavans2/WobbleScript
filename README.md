@@ -1,9 +1,9 @@
 # WobbleScript
 
 WobbleScript is a C#/C-style language under development by Wobblabs. The
-compiler front end currently contains a native C++20 lexer, recursive descent
-parser, and AST. Semantic analysis, bytecode compilation, runtime, and VM are
-not implemented yet.
+compiler currently contains a native C++20 lexer, recursive descent parser,
+AST, semantic analyzer, stack-based bytecode compiler, and Wobble Virtual
+Machine (WVM).
 
 ## Build on macOS with Clang
 
@@ -27,6 +27,49 @@ Run the lexer directly when inspecting tokens:
 ./build/Compiler/WobbleScript lexer Examples/hello.wbs
 ```
 
+Check syntax and semantics:
+
+```bash
+./build/Compiler/WobbleScript check Examples/hello.wbs
+```
+
+Compile through lexing, parsing, semantic analysis, and bytecode generation:
+
+```bash
+./build/Compiler/WobbleScript compile Examples/hello.wbs
+./build/Compiler/WobbleScript compile Examples/hello.wbs -o hello.wbc
+./build/Compiler/WobbleScript disassemble hello.wbc
+./build/Compiler/WobbleScript run hello.wbc
+./build/Compiler/WobbleScript run Examples/hello.wbs
+```
+
+The runnable examples are in `Examples/`: `hello.wbs`, `calculator.wbs`,
+`functions.wbs`, `loops.wbs`, `arrays.wbs`, and `objects.wbs`.
+
+The default output replaces `.wbs` with `.wbc`. WBC version 1's portable
+little-endian layout, stack effects, and calling convention are documented in
+[`Compiler/Bytecode/WBC_FORMAT.md`](Compiler/Bytecode/WBC_FORMAT.md).
+The VM runtime model, memory handles, and supported opcodes are described in
+[`VM/README.md`](VM/README.md).
+
+## Semantic rules in v0.1
+
+- `int` widens implicitly to `float` or `double`; `float` widens to `double`.
+  Narrowing conversions are rejected.
+- Arrays require matching element types. Array indexes must be `int`.
+- Array values expose a read-only integer `.Length` property.
+- Arithmetic operators require numeric operands; `%` requires `int` operands.
+  `+` also concatenates two strings. Logical operators require `bool` operands.
+- Conditions must be `bool`. Equality accepts matching types or mixed numeric
+  types; ordering comparisons require numeric operands.
+- Duplicate declarations in one scope and variable shadowing in nested scopes
+  are rejected. Variables in nested blocks do not escape those blocks.
+- `print`, `input`, `toInt`, `toFloat`, and `toString` are recognized as
+  built-in functions. `print` accepts values of any non-void type and the
+  bytecode compiler converts each argument to a string before calling it.
+- Constructor arguments are parsed and their expressions are analyzed, but the
+  current AST has no constructor declarations to validate against.
+
 ## Run the tests
 
 ```bash
@@ -34,5 +77,17 @@ ctest --test-dir build --output-on-failure
 ```
 
 The lexer prints each token's type, decoded value, filename, line, and column.
-The parser prints a tree view of the AST. Lexer and parser errors include source
-locations and return a non-zero exit code.
+The parser prints a tree view of the AST. Semantic checks report all detected
+errors with source locations. Compilation stops on errors and produces a
+binary WBC file only after semantic analysis succeeds. Constructor arguments
+cannot be compiled until constructors are represented in the AST; the backend
+reports this rather than dropping the arguments. There is no VM execution or
+garbage collector in this step.
+
+## VS Code and Cursor syntax highlighting
+
+Editor support for `.wbs` syntax highlighting is in
+[`EditorSupport/vscode`](EditorSupport/vscode/README.md). Open the repository in
+VS Code or Cursor and press **F5** with the **Run WobbleScript syntax
+highlighting** launch configuration selected to try it in an Extension
+Development Host.

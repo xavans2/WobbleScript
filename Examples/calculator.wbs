@@ -1,0 +1,14 @@
+namespace Main
+{
+    class Program
+    {
+        void Main()
+        {
+            int first = 18;
+            int second = 4;
+            print("sum", first + second);
+            print("remainder", first % second);
+            print("average", (first + second) / 2.0);
+        }
+    }
+}

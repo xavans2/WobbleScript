@@ -1,0 +1,491 @@
+#include "BytecodeGenerator.hpp"
+
+#include <charconv>
+#include <cstdlib>
+#include <limits>
+#include <sstream>
+
+namespace wobble
+{
+BytecodeError::BytecodeError(const std::string& message, SourceLocation source)
+    : std::runtime_error(source.filename.empty() ? message : message + "\nFile: " + source.filename +
+          "\nLine: " + std::to_string(source.line) + "\nColumn: " + std::to_string(source.column)),
+      location(std::move(source)) {}
+
+namespace
+{
+std::string typeName(const TokenType type)
+{
+    switch (type)
+    {
+    case TokenType::Integer: return "int";
+    case TokenType::FloatLiteral: return "float";
+    case TokenType::StringLiteral: return "string";
+    case TokenType::CharLiteral: return "char";
+    case TokenType::True: case TokenType::False: return "bool";
+    default: return "<unknown>";
+    }
+}
+std::string qname(const std::string& ns, const std::string& name)
+{ return ns.empty() ? name : ns + "." + name; }
+std::string internedString(const Bytecode& code, const std::uint32_t id)
+{ return id < code.stringTable.size() ? code.stringTable[id] : std::string{}; }
+}
+
+std::uint32_t BytecodeGenerator::intern(const std::string& value)
+{
+    const auto found = strings_.find(value);
+    if (found != strings_.end()) return found->second;
+    if (code_.stringTable.size() >= UINT32_MAX) throw BytecodeError("String table is full.");
+    const auto id = static_cast<std::uint32_t>(code_.stringTable.size());
+    strings_.emplace(value, id); code_.stringTable.push_back(value); return id;
+}
+std::uint32_t BytecodeGenerator::constant(const ConstantKind kind, ConstantValue value)
+{
+    code_.constants.push_back({kind, std::move(value)});
+    return static_cast<std::uint32_t>(code_.constants.size() - 1);
+}
+std::size_t BytecodeGenerator::emit(const Opcode op, const SourceLocation& loc,
+                                    std::vector<std::int64_t> args)
+{
+    if (code_.instructions.size() >= UINT32_MAX) throw BytecodeError("Instruction stream is too large.", loc);
+    code_.instructions.push_back({op, std::move(args), static_cast<std::uint32_t>(loc.line),
+        static_cast<std::uint32_t>(loc.column), intern(sourceFile_.empty() ? loc.filename : sourceFile_)});
+    return code_.instructions.size() - 1;
+}
+void BytecodeGenerator::patch(const std::size_t at, const std::size_t target)
+{
+    if (at >= code_.instructions.size() || target > code_.instructions.size())
+        throw BytecodeError("Invalid control-flow patch target.");
+    code_.instructions.at(at).operands.at(0) = static_cast<std::int64_t>(target);
+}
+std::string BytecodeGenerator::qualify(const std::string& ns, const std::string& name) const
+{ return qname(ns, name); }
+
+void BytecodeGenerator::collect(const std::vector<std::unique_ptr<Declaration>>& declarations,
+                                const std::string& ns)
+{
+    for (const auto& decl : declarations)
+    {
+        if (const auto* space = dynamic_cast<const NamespaceDeclaration*>(decl.get()))
+            collect(space->declarations, qualify(ns, space->name));
+        else if (const auto* cls = dynamic_cast<const ClassDeclaration*>(decl.get()))
+        {
+            const std::string full = qualify(ns, cls->name);
+            const auto id = static_cast<std::uint32_t>(classes_.size());
+            classIds_[full] = id; classIds_[cls->name] = id;
+            classes_.push_back({cls, id, ns, NoFunction});
+            ClassMetadata meta; meta.id=id; meta.name=intern(cls->name); meta.qualifiedName=intern(full);
+            for (std::size_t i=0;i<cls->fields.size();++i)
+            {
+                const auto& field=*cls->fields[i];
+                meta.fields.push_back({intern(field.name),intern(field.type),static_cast<std::uint32_t>(i)});
+                fields_[std::to_string(id)+":"+field.name]=static_cast<std::uint32_t>(i);
+            }
+            code_.classes.push_back(std::move(meta));
+            for (const auto& method : cls->methods)
+            {
+                if(method->parameters.size()>UINT16_MAX)throw BytecodeError("Function has too many parameters.",method->location);
+                const std::string methodName=full+"."+method->name;
+                const auto fid=static_cast<std::uint32_t>(code_.functions.size());
+                functionIds_[methodName]=fid;
+                FunctionMetadata fn; fn.id=fid; fn.name=intern(method->name); fn.qualifiedName=intern(methodName);
+                fn.nameSpace=intern(ns); fn.className=intern(full); fn.returnType=intern(method->returnType);
+                fn.parameterCount=static_cast<std::uint16_t>(method->parameters.size()); fn.hasReceiver=true;
+                for(const auto& p:method->parameters){fn.parameterNames.push_back(intern(p.name));fn.parameterTypes.push_back(intern(p.type));}
+                code_.functions.push_back(std::move(fn)); functions_.push_back({method.get(),fid,ns,id,false});
+            }
+            const auto initId=static_cast<std::uint32_t>(code_.functions.size());
+            FunctionMetadata init; init.id=initId; init.name=intern("__init"); init.qualifiedName=intern(full+".__init");
+            init.nameSpace=intern(ns); init.className=intern(full); init.returnType=intern("void"); init.hasReceiver=true;
+            classes_[id].initializer=initId;
+            code_.functions.push_back(std::move(init)); functions_.push_back({nullptr,initId,ns,id,true});
+        }
+        else if (const auto* fnAst=dynamic_cast<const FunctionDeclaration*>(decl.get()))
+        {
+            if(fnAst->parameters.size()>UINT16_MAX)throw BytecodeError("Function has too many parameters.",fnAst->location);
+            const std::string full=qualify(ns,fnAst->name); const auto fid=static_cast<std::uint32_t>(code_.functions.size());
+            functionIds_[full]=fid; functionIds_.try_emplace(fnAst->name,fid);
+            FunctionMetadata fn; fn.id=fid; fn.name=intern(fnAst->name); fn.qualifiedName=intern(full);
+            fn.nameSpace=intern(ns); fn.className=intern(""); fn.returnType=intern(fnAst->returnType);
+            fn.parameterCount=static_cast<std::uint16_t>(fnAst->parameters.size());
+            for(const auto& p:fnAst->parameters){fn.parameterNames.push_back(intern(p.name));fn.parameterTypes.push_back(intern(p.type));}
+            code_.functions.push_back(std::move(fn)); functions_.push_back({fnAst,fid,ns,NoFunction,false});
+        }
+        else if (const auto* var=dynamic_cast<const VariableDeclaration*>(decl.get()))
+        {
+            const std::string full=qualify(ns,var->name); const auto slot=static_cast<std::uint32_t>(code_.globals.size());
+            globals_[full]={slot,var->type,true,false,NoFunction}; globals_.try_emplace(var->name,Slot{slot,var->type,true,false,NoFunction});
+            code_.globals.push_back({intern(var->name),intern(full),intern(var->type),slot});
+        }
+    }
+}
+
+void BytecodeGenerator::emitDeclarations(const std::vector<std::unique_ptr<Declaration>>& declarations,
+                                         const std::string& ns)
+{
+    const auto old=currentNamespace_; currentNamespace_=ns;
+    for(const auto& decl:declarations)
+    {
+        if(const auto* space=dynamic_cast<const NamespaceDeclaration*>(decl.get()))
+            emitDeclarations(space->declarations,qualify(ns,space->name));
+        else if(const auto* var=dynamic_cast<const VariableDeclaration*>(decl.get()))
+        {
+            const Slot slot=globals_.at(qualify(ns,var->name));
+            if(var->initializer)emitExpression(*var->initializer);else emitDefault(var->type,var->location);
+            emit(Opcode::StoreGlobal,var->location,{slot.index});
+        }
+    }
+    currentNamespace_=old;
+}
+
+Bytecode BytecodeGenerator::generate(const Program& program, const SemanticResult& semantic,
+                                     std::string sourceFile)
+{
+    if(!semantic.successful()) throw BytecodeError("Bytecode generation requires successful semantic analysis.");
+    code_=Bytecode{}; sourceFile_=std::move(sourceFile); strings_.clear(); functionIds_.clear();
+    functions_.clear(); classIds_.clear(); classes_.clear(); globals_.clear(); fields_.clear();
+    code_.stringTable.clear();
+    const auto builtin=[this](const std::string& name,const std::string& ret,std::vector<std::string> params,bool variadic=false){
+        const auto id=static_cast<std::uint32_t>(code_.functions.size()); functionIds_[name]=id;
+        FunctionMetadata f; f.id=id; f.name=intern(name); f.qualifiedName=intern(name); f.nameSpace=intern("");
+        f.className=intern(""); f.returnType=intern(ret); f.isNative=true; f.variadic=variadic;
+        f.parameterCount=static_cast<std::uint16_t>(params.size());
+        for(std::size_t i=0;i<params.size();++i){f.parameterNames.push_back(intern("arg"+std::to_string(i)));f.parameterTypes.push_back(intern(params[i]));}
+        code_.functions.push_back(std::move(f));
+    };
+    builtin("print","void",{},true); builtin("input","string",{"string"});
+    builtin("toInt","int",{"string"}); builtin("toFloat","float",{"string"}); builtin("toString","string",{"any"});
+    collect(program.declarations,"");
+    // Global initialization and entry point are emitted as a synthetic function.
+    const auto entryId=static_cast<std::uint32_t>(code_.functions.size());
+    FunctionMetadata entry; entry.id=entryId; entry.name=intern("__entry"); entry.qualifiedName=intern("__entry");
+    entry.nameSpace=intern(""); entry.className=intern(""); entry.returnType=intern("void");
+    code_.functions.push_back(entry); code_.entryFunctionId=entryId;
+    FunctionMetadata& e=code_.functions.back(); e.startInstruction=static_cast<std::uint32_t>(code_.instructions.size());
+    currentFunction_=entryId; currentClass_=NoFunction; scopes_.clear(); scopes_.emplace_back(); nextLocal_=0;
+    emitDeclarations(program.declarations,"");
+    // Call Main.Program.Main when present; class main receives a freshly allocated receiver.
+    auto mainIt=functionIds_.find("Main.Program.Main");
+    if(mainIt==functionIds_.end()) mainIt=functionIds_.find("Main");
+    if(mainIt!=functionIds_.end())
+    {
+        const auto& target=function(mainIt->second);
+        if(target.parameterCount!=0)throw BytecodeError("Entry point Main must not declare parameters.");
+        if(target.hasReceiver)
+        {
+            const auto classIt=classIds_.find("Main.Program");
+            if(classIt==classIds_.end()) throw BytecodeError("Entry method's class was not found.");
+            emit(Opcode::NewObject,{}, {classIt->second});
+            const auto init=classes_.at(classIt->second).initializer;
+            emit(Opcode::Dup,{});emit(Opcode::Call,{}, {init,1});
+            emit(Opcode::Call,{}, {target.id,1});
+        }
+        else emit(Opcode::Call,{}, {target.id,0});
+        if(internedString(code_,target.returnType)!="void") emit(Opcode::Pop,{});
+    }
+    emit(Opcode::Return,{}, {0});
+    e.instructionCount=static_cast<std::uint32_t>(code_.instructions.size()-e.startInstruction);
+    e.localCount=0;
+    for(const FunctionWork& work:functions_) emitFunction(work);
+    // Keep function metadata ordered by id: the synthetic entry was allocated before emission.
+    return code_;
+}
+
+const FunctionMetadata& BytecodeGenerator::function(const std::uint32_t id) const
+{ if(id>=code_.functions.size()) throw BytecodeError("Invalid function reference."); return code_.functions[id]; }
+
+void BytecodeGenerator::emitFunction(const FunctionWork& work)
+{
+    currentFunction_=work.id; currentClass_=work.classId; currentNamespace_=work.ns;
+    nextLocal_=0; scopes_.clear(); scopes_.emplace_back(); loops_.clear();
+    auto& meta=code_.functions.at(work.id); meta.startInstruction=static_cast<std::uint32_t>(code_.instructions.size());
+    if(work.classId!=NoFunction) scopes_.back()["this"]={nextLocal_++,classes_[work.classId].ast->name,false,false,NoFunction};
+    const SourceLocation location=work.ast?work.ast->location:SourceLocation{sourceFile_,1,1};
+    if(work.initializer)
+    {
+        const auto& cls=*classes_[work.classId].ast;
+        for(std::size_t i=0;i<cls.fields.size();++i)
+        {
+            emit(Opcode::LoadLocal,cls.fields[i]->location,{0});
+            if(cls.fields[i]->initializer){const auto from=emitExpression(*cls.fields[i]->initializer);convert(from,cls.fields[i]->type,cls.fields[i]->location);}
+            else emitDefault(cls.fields[i]->type,cls.fields[i]->location);
+            emit(Opcode::SetField,cls.fields[i]->location,{work.classId,static_cast<std::int64_t>(i)});
+            emit(Opcode::Pop,cls.fields[i]->location);
+        }
+    }
+    else
+    {
+        for(const auto& p:work.ast->parameters) scopes_.back()[p.name]={temp(p.location),p.type,false,false,NoFunction};
+        if(work.ast->body) emitStatement(*work.ast->body);
+    }
+    if(work.initializer || work.ast->returnType=="void") emit(Opcode::Return,location,{0});
+    meta.instructionCount=static_cast<std::uint32_t>(code_.instructions.size()-meta.startInstruction);
+    if(nextLocal_>UINT16_MAX)throw BytecodeError("Function has too many local slots.",location);
+    meta.localCount=static_cast<std::uint16_t>(nextLocal_);
+}
+
+BytecodeGenerator::Slot BytecodeGenerator::resolve(const std::string& name,const SourceLocation& loc) const
+{
+    for(auto it=scopes_.rbegin();it!=scopes_.rend();++it){auto f=it->find(name);if(f!=it->end())return f->second;}
+    if(currentClass_!=NoFunction)
+    {
+        auto f=fields_.find(std::to_string(currentClass_)+":"+name);
+        if(f!=fields_.end())return {f->second,classes_.at(currentClass_).ast->fields.at(f->second)->type,false,true,currentClass_};
+    }
+    auto g=globals_.find(qualify(currentNamespace_,name)); if(g!=globals_.end())return g->second;
+    g=globals_.find(name); if(g!=globals_.end())return g->second;
+    throw BytecodeError("Invalid variable reference '"+name+"'.",loc);
+}
+void BytecodeGenerator::convert(const std::string& from,const std::string& to,const SourceLocation& loc)
+{
+    if(from==to||from=="<unknown>"||to=="<unknown>")return;
+    if(from=="int"&&to=="float"){emit(Opcode::ConvertFloat,loc);return;}
+    if((from=="int"||from=="float")&&to=="double"){emit(Opcode::ConvertDouble,loc);return;}
+    if(from=="int"&&to=="int")return;
+    if(from=="<field>"||from=="<call>")return;
+    throw BytecodeError("Invalid type conversion from '"+from+"' to '"+to+"'.",loc);
+}
+
+void BytecodeGenerator::emitDefault(const std::string& type,const SourceLocation& loc)
+{
+    if(type=="int"){auto c=constant(ConstantKind::Integer,std::int64_t{0});emit(Opcode::PushInt,loc,{c});}
+    else if(type=="float"){auto c=constant(ConstantKind::Float,0.0f);emit(Opcode::PushFloat,loc,{c});}
+    else if(type=="double"){auto c=constant(ConstantKind::Double,0.0);emit(Opcode::PushDouble,loc,{c});}
+    else if(type=="bool"){auto c=constant(ConstantKind::Boolean,false);emit(Opcode::PushBool,loc,{c});}
+    else {auto c=constant(ConstantKind::Null,std::monostate{});emit(Opcode::PushNull,loc,{c});}
+}
+void BytecodeGenerator::emitVariable(const VariableDeclaration& v)
+{
+    Slot slot;
+    if(scopes_.size()==1 && currentFunction_==NoFunction) slot=globals_.at(qualify(currentNamespace_,v.name));
+    else {slot={temp(v.location),v.type,false,false,NoFunction};scopes_.back()[v.name]=slot;}
+    if(v.initializer)
+    {
+        if(const auto* init=dynamic_cast<const ArrayInitializerExpression*>(v.initializer.get()))
+        {
+            const std::string elementType=v.type.size()>2?v.type.substr(0,v.type.size()-2):"<unknown>";
+            for(const auto& item:init->elements){const auto from=emitExpression(*item);convert(from,elementType,item->location);}
+            emit(Opcode::NewArray,v.location,{static_cast<std::int64_t>(init->elements.size())});
+        }
+        else {const auto from=emitExpression(*v.initializer);convert(from,v.type,v.location);}
+    }
+    else emitDefault(v.type,v.location);
+    emit(slot.global?Opcode::StoreGlobal:Opcode::StoreLocal,v.location,{slot.index});
+}
+
+void BytecodeGenerator::emitStatement(const Statement& s)
+{
+    if(const auto* block=dynamic_cast<const BlockStatement*>(&s))
+    {scopes_.emplace_back();for(const auto& child:block->statements)emitStatement(*child);scopes_.pop_back();return;}
+    if(const auto* v=dynamic_cast<const VariableDeclaration*>(&s)){emitVariable(*v);return;}
+    if(const auto* es=dynamic_cast<const ExpressionStatement*>(&s)){if(es->expression){const auto t=emitExpression(*es->expression);if(t!="void")emit(Opcode::Pop,s.location);}return;}
+    if(const auto* branch=dynamic_cast<const IfStatement*>(&s))
+    {
+        emitExpression(*branch->condition);const auto jf=emit(Opcode::JumpIfFalse,s.location,{-1});
+        emitStatement(*branch->thenBranch);
+        if(branch->elseBranch){const auto j=emit(Opcode::Jump,s.location,{-1});patch(jf,code_.instructions.size());emitStatement(*branch->elseBranch);patch(j,code_.instructions.size());}
+        else patch(jf,code_.instructions.size());return;
+    }
+    if(const auto* loop=dynamic_cast<const WhileStatement*>(&s))
+    {
+        const auto start=code_.instructions.size();emitExpression(*loop->condition);const auto exit=emit(Opcode::JumpIfFalse,s.location,{-1});
+        loops_.push_back({start,{},{}});emitStatement(*loop->body);for(auto j:loops_.back().continues)patch(j,start);
+        emit(Opcode::Jump,s.location,{static_cast<std::int64_t>(start)});const auto end=code_.instructions.size();patch(exit,end);
+        for(auto j:loops_.back().breaks)patch(j,end);loops_.pop_back();return;
+    }
+    if(const auto* loop=dynamic_cast<const ForStatement*>(&s))
+    {
+        scopes_.emplace_back();if(loop->initializer)emitStatement(*loop->initializer);const auto condition=code_.instructions.size();
+        std::size_t exit=SIZE_MAX;if(loop->condition){emitExpression(*loop->condition);exit=emit(Opcode::JumpIfFalse,s.location,{-1});}
+        loops_.push_back({0,{},{}});emitStatement(*loop->body);const auto inc=code_.instructions.size();
+        for(auto j:loops_.back().continues)patch(j,inc);if(loop->increment){auto t=emitExpression(*loop->increment);if(t!="void")emit(Opcode::Pop,s.location);}
+        emit(Opcode::Jump,s.location,{static_cast<std::int64_t>(condition)});const auto end=code_.instructions.size();if(exit!=SIZE_MAX)patch(exit,end);
+        for(auto j:loops_.back().breaks)patch(j,end);loops_.pop_back();scopes_.pop_back();return;
+    }
+    if(dynamic_cast<const BreakStatement*>(&s)){if(loops_.empty())throw BytecodeError("break outside loop",s.location);loops_.back().breaks.push_back(emit(Opcode::Jump,s.location,{-1}));return;}
+    if(dynamic_cast<const ContinueStatement*>(&s)){if(loops_.empty())throw BytecodeError("continue outside loop",s.location);loops_.back().continues.push_back(emit(Opcode::Jump,s.location,{-1}));return;}
+    if(const auto* ret=dynamic_cast<const ReturnStatement*>(&s)){if(ret->value){const auto from=emitExpression(*ret->value);convert(from,internedString(code_,function(currentFunction_).returnType),s.location);emit(Opcode::Return,s.location,{1});}else emit(Opcode::Return,s.location,{0});return;}
+    if(dynamic_cast<const Declaration*>(&s)) throw BytecodeError("Unsupported declaration in statement position.",s.location);
+    throw BytecodeError("Unsupported AST statement.",s.location);
+}
+
+std::string BytecodeGenerator::typeOf(const Expression& e) const
+{
+    if(const auto* l=dynamic_cast<const LiteralExpression*>(&e))return typeName(l->literalType);
+    if(const auto* id=dynamic_cast<const IdentifierExpression*>(&e)){try{return resolve(id->name,e.location).type;}catch(...){return "<unknown>";}}
+    if(const auto* n=dynamic_cast<const NewExpression*>(&e))return n->typeName;
+    if(const auto* a=dynamic_cast<const ArrayAccessExpression*>(&e)){auto t=typeOf(*a->array);if(t.size()>2&&t.substr(t.size()-2)=="[]")t.resize(t.size()-2);return t;}
+    if(const auto* u=dynamic_cast<const UnaryExpression*>(&e))return typeOf(*u->operand);
+    if(const auto* b=dynamic_cast<const BinaryExpression*>(&e)){if(b->op=="=="||b->op=="!="||b->op=="<"||b->op==">"||b->op=="<="||b->op==">="||b->op=="&&"||b->op=="||")return "bool";const auto l=typeOf(*b->left),r=typeOf(*b->right);if(l=="double"||r=="double")return "double";if(l=="float"||r=="float")return "float";return l;}
+    if(const auto* m=dynamic_cast<const MemberAccessExpression*>(&e)){if(m->member=="Length")return "int";const auto* cls=resolveClass(typeOf(*m->object));if(cls)for(const auto& f:cls->ast->fields)if(f->name==m->member)return f->type;}
+    if(const auto* a=dynamic_cast<const AssignmentExpression*>(&e))return typeOf(*a->target);
+    if(dynamic_cast<const FunctionCallExpression*>(&e))return "<call>";
+    return "<unknown>";
+}
+
+std::string BytecodeGenerator::emitExpression(const Expression& e)
+{
+    if(const auto* l=dynamic_cast<const LiteralExpression*>(&e))
+    {
+        if(l->literalType==TokenType::Integer){std::int64_t x=0;auto [p,ec]=std::from_chars(l->value.data(),l->value.data()+l->value.size(),x);if(ec!=std::errc{}||p!=l->value.data()+l->value.size())throw BytecodeError("Invalid integer literal.",e.location);emit(Opcode::PushInt,e.location,{constant(ConstantKind::Integer,x)});return "int";}
+        if(l->literalType==TokenType::FloatLiteral){char* end=nullptr;const float x=std::strtof(l->value.c_str(),&end);if(end!=l->value.c_str()+l->value.size())throw BytecodeError("Invalid float literal.",e.location);emit(Opcode::PushFloat,e.location,{constant(ConstantKind::Float,x)});return "float";}
+        if(l->literalType==TokenType::StringLiteral){emit(Opcode::PushString,e.location,{constant(ConstantKind::String,intern(l->value))});return "string";}
+        if(l->literalType==TokenType::CharLiteral){emit(Opcode::PushChar,e.location,{constant(ConstantKind::Character,intern(l->value))});return "char";}
+        if(l->literalType==TokenType::True||l->literalType==TokenType::False){emit(Opcode::PushBool,e.location,{constant(ConstantKind::Boolean,l->literalType==TokenType::True)});return "bool";}
+    }
+    if(const auto* id=dynamic_cast<const IdentifierExpression*>(&e)){const Slot s=resolve(id->name,e.location);if(s.field){emit(Opcode::LoadLocal,e.location,{0});emit(Opcode::GetField,e.location,{s.classId,s.index});}else emit(s.global?Opcode::LoadGlobal:Opcode::LoadLocal,e.location,{s.index});return s.type;}
+    if(const auto* call=dynamic_cast<const FunctionCallExpression*>(&e)){emitCall(*call);const auto* f=resolveFunction(*call->callee);if(f)return internedString(code_,function(f->id).returnType);if(const auto* id=dynamic_cast<const IdentifierExpression*>(call->callee.get())){auto it=functionIds_.find(id->name);if(it!=functionIds_.end())return internedString(code_,function(it->second).returnType);}return "<call>";}
+    if(const auto* a=dynamic_cast<const AssignmentExpression*>(&e))
+    {
+        const auto combine=[&](){return a->op=="+="?Opcode::Add:a->op=="-="?Opcode::Sub:a->op=="*="?Opcode::Mul:a->op=="/="?Opcode::Div:Opcode::Mod;};
+        if(const auto* id=dynamic_cast<const IdentifierExpression*>(a->target.get()))
+        {
+            Slot s=resolve(id->name,e.location);
+            if(a->op!="="){if(s.field){emit(Opcode::LoadLocal,e.location,{0});emit(Opcode::Dup,e.location);emit(Opcode::GetField,e.location,{s.classId,s.index});}else emit(s.global?Opcode::LoadGlobal:Opcode::LoadLocal,e.location,{s.index});const auto from=emitExpression(*a->value);convert(from,s.type,e.location);emit(combine(),e.location);}
+            else {if(s.field)emit(Opcode::LoadLocal,e.location,{0});const auto from=emitExpression(*a->value);convert(from,s.type,e.location);}
+            if(s.field)emit(Opcode::SetField,e.location,{s.classId,s.index});else {emit(Opcode::Dup,e.location);emit(s.global?Opcode::StoreGlobal:Opcode::StoreLocal,e.location,{s.index});}return s.type;
+        }
+        if(const auto* member=dynamic_cast<const MemberAccessExpression*>(a->target.get()))
+        {
+            std::string owner=typeOf(*member->object);const auto* cls=resolveClass(owner);if(!cls)throw BytecodeError("Unknown field owner type '"+owner+"'.",e.location);
+            const auto fi=fields_.find(std::to_string(cls->id)+":"+member->member);if(fi==fields_.end())throw BytecodeError("Unknown field '"+member->member+"'.",e.location);
+            const auto receiver=temp(e.location);emitExpression(*member->object);emit(Opcode::StoreLocal,e.location,{receiver});
+            const auto fieldType=cls->ast->fields.at(fi->second)->type;
+            if(a->op!="="){emit(Opcode::LoadLocal,e.location,{receiver});emit(Opcode::GetField,e.location,{cls->id,fi->second});const auto from=emitExpression(*a->value);convert(from,fieldType,e.location);emit(combine(),e.location);}else {const auto from=emitExpression(*a->value);convert(from,fieldType,e.location);}
+            const auto value=temp(e.location);emit(Opcode::StoreLocal,e.location,{value});emit(Opcode::LoadLocal,e.location,{receiver});emit(Opcode::LoadLocal,e.location,{value});emit(Opcode::SetField,e.location,{cls->id,fi->second});return "<field>";
+        }
+        if(const auto* array=dynamic_cast<const ArrayAccessExpression*>(a->target.get()))
+        {
+            const auto ref=temp(e.location),idx=temp(e.location);emitExpression(*array->array);emit(Opcode::StoreLocal,e.location,{ref});emitExpression(*array->index);emit(Opcode::StoreLocal,e.location,{idx});
+            const auto elementType=typeOf(*array);
+            if(a->op!="="){emit(Opcode::LoadLocal,e.location,{ref});emit(Opcode::LoadLocal,e.location,{idx});emit(Opcode::ArrayGet,e.location);const auto from=emitExpression(*a->value);convert(from,elementType,e.location);emit(combine(),e.location);}else {const auto from=emitExpression(*a->value);convert(from,elementType,e.location);}
+            const auto value=temp(e.location);emit(Opcode::StoreLocal,e.location,{value});emit(Opcode::LoadLocal,e.location,{ref});emit(Opcode::LoadLocal,e.location,{idx});emit(Opcode::LoadLocal,e.location,{value});emit(Opcode::ArraySet,e.location);return typeOf(*array);
+        }
+        throw BytecodeError("Assignment target form is not supported.",e.location);
+    }
+    if(const auto* b=dynamic_cast<const BinaryExpression*>(&e))
+    {
+        if(b->op=="&&"||b->op=="||"){
+            emitExpression(*b->left);emit(Opcode::Dup,e.location);const auto jump=emit(b->op=="&&"?Opcode::JumpIfFalse:Opcode::JumpIfTrue,e.location,{-1});emit(Opcode::Pop,e.location);emitExpression(*b->right);patch(jump,code_.instructions.size());return "bool";
+        }
+        const std::string lt=typeOf(*b->left),rt=typeOf(*b->right);
+        const bool numeric=(lt=="int"||lt=="float"||lt=="double")&&(rt=="int"||rt=="float"||rt=="double");
+        const std::string promoted=numeric?((lt=="double"||rt=="double")?"double":(lt=="float"||rt=="float")?"float":"int"):"";
+        const std::string left=emitExpression(*b->left);if(numeric)convert(left,promoted,b->left->location);
+        const std::string right=emitExpression(*b->right);if(numeric)convert(right,promoted,b->right->location);
+        static const std::unordered_map<std::string,Opcode> ops={{"+",Opcode::Add},{"-",Opcode::Sub},{"*",Opcode::Mul},{"/",Opcode::Div},{"%",Opcode::Mod},{"==",Opcode::Equal},{"!=",Opcode::NotEqual},{"<",Opcode::Less},{"<=",Opcode::LessEqual},{">",Opcode::Greater},{">=",Opcode::GreaterEqual}};
+        auto it=ops.find(b->op);if(it==ops.end())throw BytecodeError("Unsupported binary operator '"+b->op+"'.",e.location);emit(it->second,e.location);return typeOf(e);
+    }
+    if(const auto* u=dynamic_cast<const UnaryExpression*>(&e))
+    {
+        if(u->op=="++"||u->op=="--"){
+            const auto op=u->op=="++"?Opcode::Add:Opcode::Sub;
+            const auto one=[&](){emit(Opcode::PushInt,e.location,{constant(ConstantKind::Integer,1)});};
+            if(const auto* id=dynamic_cast<const IdentifierExpression*>(u->operand.get()))
+            {
+                Slot s=resolve(id->name,e.location);
+                if(!s.field)
+                {
+                    emit(s.global?Opcode::LoadGlobal:Opcode::LoadLocal,e.location,{s.index});
+                    if(u->isPostfix)emit(Opcode::Dup,e.location);one();emit(op,e.location);
+                    if(!u->isPostfix)emit(Opcode::Dup,e.location);emit(s.global?Opcode::StoreGlobal:Opcode::StoreLocal,e.location,{s.index});return s.type;
+                }
+                const auto oldValue=temp(e.location),newValue=temp(e.location);
+                emit(Opcode::LoadLocal,e.location,{0});emit(Opcode::GetField,e.location,{s.classId,s.index});
+                if(u->isPostfix){emit(Opcode::StoreLocal,e.location,{oldValue});emit(Opcode::LoadLocal,e.location,{oldValue});}
+                one();emit(op,e.location);emit(Opcode::StoreLocal,e.location,{newValue});
+                emit(Opcode::LoadLocal,e.location,{0});emit(Opcode::LoadLocal,e.location,{newValue});emit(Opcode::SetField,e.location,{s.classId,s.index});
+                if(u->isPostfix){emit(Opcode::Pop,e.location);emit(Opcode::LoadLocal,e.location,{oldValue});}return s.type;
+            }
+            if(const auto* member=dynamic_cast<const MemberAccessExpression*>(u->operand.get()))
+            {
+                const auto owner=typeOf(*member->object);const auto* cls=resolveClass(owner);if(!cls)throw BytecodeError("Unknown field owner type '"+owner+"'.",e.location);
+                const auto found=fields_.find(std::to_string(cls->id)+":"+member->member);if(found==fields_.end())throw BytecodeError("Unknown field '"+member->member+"'.",e.location);
+                const auto receiver=temp(e.location),oldValue=temp(e.location),newValue=temp(e.location);
+                emitExpression(*member->object);emit(Opcode::StoreLocal,e.location,{receiver});emit(Opcode::LoadLocal,e.location,{receiver});emit(Opcode::GetField,e.location,{cls->id,found->second});
+                if(u->isPostfix){emit(Opcode::StoreLocal,e.location,{oldValue});emit(Opcode::LoadLocal,e.location,{oldValue});}
+                one();emit(op,e.location);emit(Opcode::StoreLocal,e.location,{newValue});
+                emit(Opcode::LoadLocal,e.location,{receiver});emit(Opcode::LoadLocal,e.location,{newValue});emit(Opcode::SetField,e.location,{cls->id,found->second});
+                if(u->isPostfix){emit(Opcode::Pop,e.location);emit(Opcode::LoadLocal,e.location,{oldValue});}return cls->ast->fields.at(found->second)->type;
+            }
+            if(const auto* array=dynamic_cast<const ArrayAccessExpression*>(u->operand.get()))
+            {
+                const auto reference=temp(e.location),index=temp(e.location),oldValue=temp(e.location),newValue=temp(e.location);
+                emitExpression(*array->array);emit(Opcode::StoreLocal,e.location,{reference});emitExpression(*array->index);emit(Opcode::StoreLocal,e.location,{index});
+                emit(Opcode::LoadLocal,e.location,{reference});emit(Opcode::LoadLocal,e.location,{index});emit(Opcode::ArrayGet,e.location);
+                if(u->isPostfix){emit(Opcode::StoreLocal,e.location,{oldValue});emit(Opcode::LoadLocal,e.location,{oldValue});}
+                one();emit(op,e.location);emit(Opcode::StoreLocal,e.location,{newValue});
+                emit(Opcode::LoadLocal,e.location,{reference});emit(Opcode::LoadLocal,e.location,{index});emit(Opcode::LoadLocal,e.location,{newValue});emit(Opcode::ArraySet,e.location);
+                if(u->isPostfix){emit(Opcode::Pop,e.location);emit(Opcode::LoadLocal,e.location,{oldValue});}return typeOf(*array);
+            }
+            throw BytecodeError("Increment target form is not supported.",e.location);
+        }
+        emitExpression(*u->operand);if(u->op=="-")emit(Opcode::Negate,e.location);else if(u->op=="!")emit(Opcode::Not,e.location);else if(u->op!="+")throw BytecodeError("Unsupported unary operator '"+u->op+"'.",e.location);return typeOf(*u->operand);
+    }
+    if(const auto* m=dynamic_cast<const MemberAccessExpression*>(&e))
+    {
+        if(m->member=="Length"){emitExpression(*m->object);emit(Opcode::ArrayLength,e.location);return "int";}
+        if(const auto* id=dynamic_cast<const IdentifierExpression*>(m->object.get())){
+            const auto classIt=classIds_.find(id->name);if(classIt!=classIds_.end())throw BytecodeError("Static member value access is unsupported.",e.location);
+        }
+        emitExpression(*m->object);std::string cls=typeOf(*m->object);const auto* cw=resolveClass(cls);if(!cw)throw BytecodeError("Unknown field owner type '"+cls+"'.",e.location);
+        auto fi=fields_.find(std::to_string(cw->id)+":"+m->member);if(fi==fields_.end())throw BytecodeError("Unknown field '"+m->member+"'.",e.location);
+        emit(Opcode::GetField,e.location,{cw->id,fi->second});return cw->ast->fields.at(fi->second)->type;
+    }
+    if(const auto* a=dynamic_cast<const ArrayAccessExpression*>(&e)){emitExpression(*a->array);emitExpression(*a->index);emit(Opcode::ArrayGet,e.location);return typeOf(e);}
+    if(const auto* n=dynamic_cast<const NewExpression*>(&e))
+    {
+        if(!n->arguments.empty())throw BytecodeError("Constructors are not represented in the current AST.",e.location);
+        const auto* cls=resolveClass(n->typeName);if(!cls)throw BytecodeError("Unknown class '"+n->typeName+"'.",e.location);
+        emit(Opcode::NewObject,e.location,{cls->id});emit(Opcode::Dup,e.location);
+        emit(Opcode::Call,e.location,{classes_[cls->id].initializer,1});return n->typeName;
+    }
+    if(const auto* arr=dynamic_cast<const ArrayInitializerExpression*>(&e)){for(const auto& item:arr->elements)emitExpression(*item);emit(Opcode::NewArray,e.location,{static_cast<std::int64_t>(arr->elements.size())});return "any[]";}
+    throw BytecodeError("Unsupported AST expression.",e.location);
+}
+
+void BytecodeGenerator::emitCall(const FunctionCallExpression& call)
+{
+    const FunctionWork* work=resolveFunction(*call.callee);std::uint32_t fid=UINT32_MAX;bool receiver=false;
+    if(work){fid=work->id;receiver=work->classId!=NoFunction;}
+    else if(const auto* id=dynamic_cast<const IdentifierExpression*>(call.callee.get())){auto it=functionIds_.find(id->name);if(it==functionIds_.end())throw BytecodeError("Invalid function reference '"+id->name+"'.",call.location);fid=it->second;}
+    else throw BytecodeError("Invalid function reference.",call.location);
+    if(receiver){const auto* member=dynamic_cast<const MemberAccessExpression*>(call.callee.get());emitExpression(*member->object);}
+    const auto& target=function(fid);
+    const bool stringifyArguments=target.isNative&&internedString(code_,target.name)=="print";
+    const auto toStringId=functionIds_.at("toString");
+    for(std::size_t i=0;i<call.arguments.size();++i)
+    {
+        const auto from=emitExpression(*call.arguments[i]);
+        if(stringifyArguments)emit(Opcode::Call,call.arguments[i]->location,{toStringId,1});
+        else if(i<target.parameterTypes.size()){const auto to=internedString(code_,target.parameterTypes[i]);if(to!="any")convert(from,to,call.arguments[i]->location);}
+    }
+    emit(Opcode::Call,call.location,{fid,static_cast<std::int64_t>(call.arguments.size()+(receiver?1:0))});
+}
+const BytecodeGenerator::FunctionWork* BytecodeGenerator::resolveFunction(const Expression& callee) const
+{
+    std::string key;
+    if(const auto* id=dynamic_cast<const IdentifierExpression*>(&callee))key=qualify(currentNamespace_,id->name);
+    else if(const auto* m=dynamic_cast<const MemberAccessExpression*>(&callee))
+    {
+        if(const auto* base=dynamic_cast<const IdentifierExpression*>(m->object.get()))
+        {
+            const auto localClass=resolveClass(typeOf(*m->object));
+            if(localClass){for(const auto& f:functions_)if(f.classId==localClass->id&&internedString(code_,function(f.id).name)==m->member)return &f;}
+            key=base->name+"."+m->member;
+        }
+        else {const auto cls=resolveClass(typeOf(*m->object));if(cls){for(const auto& f:functions_)if(f.classId==cls->id&&internedString(code_,function(f.id).name)==m->member)return &f;}key=typeOf(*m->object)+"."+m->member;}
+    }
+    else return nullptr;
+    for(const auto& f:functions_){if(function(f.id).qualifiedName<code_.stringTable.size()){const auto& full=code_.stringTable[function(f.id).qualifiedName];if(full==key||(full.size()>key.size()&&full.compare(full.size()-key.size(),key.size(),key)==0&&full[full.size()-key.size()-1]=='.'))return &f;}}
+    return nullptr;
+}
+const BytecodeGenerator::ClassWork* BytecodeGenerator::resolveClass(const std::string& type) const
+{
+    auto it=classIds_.find(qualify(currentNamespace_,type));if(it==classIds_.end())it=classIds_.find(type);
+    return it==classIds_.end()?nullptr:&classes_.at(it->second);
+}
+std::uint32_t BytecodeGenerator::temp(const SourceLocation& loc)
+{ if(nextLocal_>=UINT16_MAX)throw BytecodeError("Too many local slots.",loc);return nextLocal_++; }
+} // namespace wobble

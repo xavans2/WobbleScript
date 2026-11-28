@@ -1,0 +1,41 @@
+{
+  "name": "wobblescript-language",
+  "displayName": "WobbleScript Language Support",
+  "description": "WobbleScript syntax highlighting, IntelliSense, and editor support.",
+  "version": "0.1.0",
+  "publisher": "wobblabs",
+  "license": "UNLICENSED",
+  "icon": "icon.png",
+  "main": "./extension.js",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:wobblescript"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "wobblescript",
+        "aliases": [
+          "WobbleScript",
+          "wobblescript"
+        ],
+        "extensions": [
+          ".wbs"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "wobblescript",
+        "scopeName": "source.wbs",
+        "path": "./syntaxes/wobblescript.tmLanguage.json"
+      }
+    ]
+  }
+}

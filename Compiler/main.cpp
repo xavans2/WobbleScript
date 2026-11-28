@@ -1,77 +1,106 @@
 #include "Lexer/Lexer.hpp"
 #include "Parser/AST.hpp"
 #include "Parser/Parser.hpp"
+#include "Semantic/SemanticAnalyzer.hpp"
+#include "Bytecode/BytecodeGenerator.hpp"
+#include "Bytecode/BytecodeReader.hpp"
+#include "Bytecode/BytecodeWriter.hpp"
+#include "Bytecode/Disassembler.hpp"
+#include "../VM/VM.hpp"
 
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace
 {
-int printUsage(const char* executable)
+int usage(const char* exe)
 {
-    std::cerr << "Usage: " << executable << " [lexer|parse] <source.wbs>\n";
+    std::cerr<<"Usage: "<<exe<<" [lexer|parse|check] <source.wbs>\n       "<<exe
+             <<" compile <source.wbs> [-o output.wbc]\n       "<<exe
+             <<" disassemble <input.wbc>\n       "<<exe<<" run <program.wbc|program.wbs>\n";
     return 2;
 }
-} // namespace
 
-int main(const int argc, char* argv[])
+std::optional<wobble::Bytecode> compileSource(const std::string& path)
 {
-    int pathArgument = 1;
-    std::string command = "lexer";
-    if (argc == 3 && (std::string(argv[1]) == "lexer" || std::string(argv[1]) == "parse"))
+    std::ifstream input(path,std::ios::binary);
+    if(!input){std::cerr<<"Could not read source file: "<<path<<'\n';return std::nullopt;}
+    const std::string source{std::istreambuf_iterator<char>(input),{}};
+    wobble::Lexer lexer(source,path);auto tokens=lexer.tokenize();
+    wobble::Parser parser(std::move(tokens));auto parsed=parser.parse();
+    if(!parsed.successful())
     {
-        command = argv[1];
-        pathArgument = 2;
+        std::cerr<<"Parsing failed.\n";
+        for(const auto& error:parsed.errors)std::cerr<<'\n'<<error.what()<<'\n';
+        return std::nullopt;
     }
-    else if (argc != 2)
+    wobble::SemanticAnalyzer analyzer;const auto semantic=analyzer.analyze(*parsed.program);
+    if(!semantic.successful())
     {
-        return printUsage(argv[0]);
+        std::cerr<<"Semantic analysis failed.\n";
+        for(const auto& error:semantic.errors)std::cerr<<'\n'<<error.what()<<'\n';
+        return std::nullopt;
     }
+    wobble::BytecodeGenerator generator;
+    return generator.generate(*parsed.program,semantic,path);
+}
 
-    const std::string filename = argv[pathArgument];
-    std::ifstream sourceFile(filename, std::ios::binary);
-    if (!sourceFile)
-    {
-        std::cerr << "Could not read source file: " << filename << '\n';
-        return 1;
-    }
+int compileFile(const std::string& input,const std::string& output)
+{
+    auto bytecode=compileSource(input);if(!bytecode)return 1;
+    wobble::BytecodeWriter::writeFile(*bytecode,output);
+    std::cout<<"Compiled "<<input<<" -> "<<output<<'\n';return 0;
+}
 
-    const std::string source{std::istreambuf_iterator<char>(sourceFile),
-                             std::istreambuf_iterator<char>()};
+int runFile(const std::string& path)
+{
+    wobble::Bytecode bytecode;
+    if(std::filesystem::path(path).extension()==".wbs")
+    {
+        auto compiled=compileSource(path);if(!compiled)return 1;bytecode=std::move(*compiled);
+    }
+    else if(std::filesystem::path(path).extension()==".wbc")
+        bytecode=wobble::BytecodeReader::readFile(path);
+    else
+    {std::cerr<<"run expects a .wbs source file or .wbc bytecode file.\n";return 2;}
+    wobble::VirtualMachine machine(std::move(bytecode));static_cast<void>(machine.run());return 0;
+}
+}
+
+int main(const int argc,char* argv[])
+{
     try
     {
-        wobble::Lexer lexer(source, filename);
-        std::vector<wobble::Token> tokens = lexer.tokenize();
-        if (command == "parse")
+        if(argc>=3&&std::string(argv[1])=="compile")
         {
-            wobble::Parser parser(std::move(tokens));
-            wobble::ParseResult result = parser.parse();
-            std::cout << wobble::printAst(*result.program);
-            for (const wobble::ParserError& error : result.errors)
-            {
-                std::cerr << error.what() << "\n\n";
-            }
-            return result.successful() ? 0 : 1;
+            std::string output=std::filesystem::path(argv[2]).replace_extension(".wbc").string();
+            for(int i=3;i<argc;++i)
+            {if(std::string(argv[i])=="-o"&&i+1<argc)output=argv[++i];else return usage(argv[0]);}
+            return compileFile(argv[2],output);
         }
-        for (const wobble::Token& token : tokens)
-        {
-            std::cout << token.toString() << '\n';
-        }
-    }
-    catch (const wobble::LexerError& error)
-    {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
-    catch (const std::exception& error)
-    {
-        std::cerr << "WobbleScript error: " << error.what() << '\n';
-        return 1;
-    }
+        if(argc==3&&std::string(argv[1])=="disassemble")
+        {const auto code=wobble::BytecodeReader::readFile(argv[2]);wobble::Disassembler::write(code,std::cout);return 0;}
+        if(argc==3&&std::string(argv[1])=="run")return runFile(argv[2]);
 
-    return 0;
+        std::string command="lexer";int path=1;
+        if(argc==3&&(std::string(argv[1])=="lexer"||std::string(argv[1])=="parse"||std::string(argv[1])=="check"))
+        {command=argv[1];path=2;}
+        else if(argc!=2)return usage(argv[0]);
+        std::ifstream file(argv[path],std::ios::binary);if(!file){std::cerr<<"Could not read source file: "<<argv[path]<<'\n';return 1;}
+        const std::string source{std::istreambuf_iterator<char>(file),{}};wobble::Lexer lexer(source,argv[path]);auto tokens=lexer.tokenize();
+        if(command=="lexer"){for(const auto& token:tokens)std::cout<<token.toString()<<'\n';return 0;}
+        wobble::Parser parser(std::move(tokens));auto parsed=parser.parse();
+        if(!parsed.successful())
+        {if(command=="parse")std::cout<<wobble::printAst(*parsed.program);std::cerr<<"Parsing failed.\n";for(const auto& error:parsed.errors)std::cerr<<'\n'<<error.what()<<'\n';return 1;}
+        if(command=="parse"){std::cout<<wobble::printAst(*parsed.program);return 0;}
+        wobble::SemanticAnalyzer analyzer;const auto semantic=analyzer.analyze(*parsed.program);
+        if(!semantic.successful()){std::cerr<<"Semantic analysis failed.\n";for(const auto& error:semantic.errors)std::cerr<<'\n'<<error.what()<<'\n';return 1;}
+        std::cout<<"Semantic analysis completed successfully.\nNo semantic errors found.\n";return 0;
+    }
+    catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
 }

@@ -1,0 +1,26 @@
+namespace Main
+{
+    class Program
+    {
+        void Main()
+        {
+            int total = 0;
+            for (int index = 0; index < 5; index++)
+            {
+                if (index == 2)
+                {
+                    continue;
+                }
+                total += index;
+            }
+
+            int countdown = 3;
+            while (countdown > 0)
+            {
+                total += countdown;
+                countdown--;
+            }
+            print("loop total", total);
+        }
+    }
+}

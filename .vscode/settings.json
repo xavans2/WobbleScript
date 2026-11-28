@@ -1,0 +1,10 @@
+{
+  "vsicons.customIconFolderPath": ".vscode",
+  "vsicons.associations.files": [
+    {
+      "icon": "wobblescript",
+      "extensions": ["wbs"],
+      "format": "png"
+    }
+  ]
+}

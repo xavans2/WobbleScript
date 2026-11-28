@@ -1,0 +1,53 @@
+# WBC version 1
+
+WBC is a portable byte stream. Every integer is serialized explicitly in little-endian order; no native C++ structure is written directly. `Compiler/Bytecode/Opcode.hpp` is the opcode registry and `opcodeStackEffect()` records each VM instruction's stack effect.
+
+## File layout
+
+| Field | Encoding |
+| --- | --- |
+| Magic | 4 bytes: `WBC\0` |
+| Version | `u16`, currently 1 |
+| Flags | `u16`, currently 0 |
+| String table | `u32` count, then `u32` byte length and UTF-8 bytes per string |
+| Constants | `u32` count, then tag and tag-specific payload |
+| Globals | `u32` count, each four `u32`: name string, qualified-name string, type string, slot |
+| Classes | `u32` count, each id/name/qualified-name `u32`, then fields count and name/type/index `u32` per field |
+| Functions | `u32` count; fixed metadata, flags, then parameter name/type string IDs |
+| Entry | `u32` function id, or `0xffffffff` for no entry |
+| Instructions | `u32` count; opcode `u8`, operand count `u8`, signed `i64` operands, line/column/source-string-id `u32` |
+
+Constant tags are 1 integer (`i64`), 2 IEEE-754 binary32, 3 IEEE-754 binary64, 4 boolean (`u8` 0/1), 5 string-table ID, 6 null (no payload), and 7 character-string ID. Float bit patterns are serialized as little-endian integers. Instruction jumps target instruction indexes, not byte addresses. Source locations are retained per instruction.
+
+Function metadata stores id, name/qualified-name/namespace/class/return-type string IDs, starting instruction index, instruction count, explicit parameter count, local slot count, and flags (`native`, `has receiver`, `variadic`). Native functions have no instruction range.
+
+## Stack and call convention
+
+The VM operand stack is separate from each call frame's indexed local slots. Arguments are evaluated left-to-right and pushed in source order. `CALL functionId, argc` removes `argc` values, creates a frame, and places explicit arguments in parameter slots starting at 0 for free functions. Methods reserve slot 0 for the receiver and place explicit parameters after it; `argc` includes that receiver. `RETURN 0` returns no value; `RETURN 1` returns the top value to the caller. A non-void call pushes exactly one result. The synthetic `__entry` invokes `Main.Program.Main()` when present.
+
+Each argument to the variadic `print` builtin is passed through the native `toString` builtin first. The print native therefore receives only strings, including when source code passes numbers, booleans, or objects.
+
+| Opcode family | Stack effect |
+| --- | --- |
+| `PUSH_*`, `LOAD_LOCAL`, `LOAD_GLOBAL`, `NEW_OBJECT`, `ALLOC` | push one |
+| `STORE_LOCAL`, `STORE_GLOBAL`, `POP`, `FREE` | pop one |
+| Arithmetic, comparisons, `AND`, `OR` | pop two, push one |
+| `NEGATE`, `NOT`, numeric conversion | pop one, push one |
+| `JUMP` | no stack change |
+| `JUMP_IF_FALSE`, `JUMP_IF_TRUE` | pop condition |
+| `CALL` | pop `argc`, push one for non-void return |
+| `RETURN` | pop the declared return value when operand is 1; transfer control |
+| `HALT` | stop VM execution immediately |
+| `DUP` | pop one, push two copies |
+| `GET_FIELD` | pop object, push field |
+| `SET_FIELD` | pop object and value, push assigned value |
+| `NEW_ARRAY n` | pop `n` elements, push array |
+| `ARRAY_GET` | pop array and index, push element |
+| `ARRAY_SET` | pop array, index and value, push assigned value |
+| `ARRAY_LENGTH` | pop array, push length |
+
+`ALLOC` pops a non-negative integer byte count and pushes a safe pointer handle; `FREE` validates and releases that handle. Pointer values do not expose raw host addresses. The current AST has no manual allocation or deletion syntax, so WobbleScript source cannot emit these operations yet. Arrays and objects live in the VM-owned heap until the VM is destroyed; there is no garbage collector. The optional `Mm` namespace is not implemented.
+
+## Current AST limitations
+
+The v0.1 AST has no constructor declaration or initializer node. Consequently `new Type()` is supported, but constructor arguments produce a source-located bytecode-generation error instead of being discarded. Static member values are not supported. The lexer currently has no double-literal token; `double` values can be initialized through widening conversions or defaults. The reader checks the WBC header, section limits, references, function ranges, call arity, local/global slots, and jump bounds before returning a module.

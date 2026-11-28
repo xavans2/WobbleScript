@@ -1,0 +1,12 @@
+namespace Main
+{
+    class Program
+    {
+        void Main()
+        {
+            int[] values = { 3, 5, 7 };
+            values[1] = values[0] + values[2];
+            print("length", values.Length, "middle", values[1]);
+        }
+    }
+}

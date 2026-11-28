@@ -9,14 +9,14 @@ namespace Main
             bool alive = true;
             string name = "WobbleScript";
 
-            // Test comment
+            // add text here
 
-            if (alive)
+            if (true)
             {
                 health += 10;
             }
 
-            print(name);
+            print(name + " is " + health + " health.");
         }
     }
 }

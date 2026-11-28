@@ -1,0 +1,18 @@
+#pragma once
+
+#include "RuntimeValue.hpp"
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace wobble
+{
+struct CallFrame
+{
+    std::uint32_t functionId = 0;
+    std::size_t instructionPointer = 0;
+    std::size_t returnInstructionPointer = 0;
+    std::size_t operandStackBase = 0;
+    std::vector<RuntimeValue> locals;
+};
+}

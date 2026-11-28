@@ -1,0 +1,143 @@
+{
+  "scopeName": "source.wbs",
+  "name": "WobbleScript",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#constants" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#builtins" },
+    { "include": "#function-calls" },
+    { "include": "#operators" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.wbs",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.wbs",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.wbs",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "include": "#escapes" }
+          ]
+        },
+        {
+          "name": "string.quoted.single.wbs",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            { "include": "#escapes" }
+          ]
+        }
+      ]
+    },
+    "escapes": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.wbs",
+          "match": "\\\\(\\\\|[\"'nrt0])"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.wbs",
+          "match": "(?<![\\w.])[0-9]+\\.[0-9]+(?![\\w.])"
+        },
+        {
+          "name": "constant.numeric.integer.wbs",
+          "match": "(?<![\\w.])[0-9]+(?![\\w.])"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.wbs",
+          "match": "\\b(?:true|false)\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "meta.class.wbs",
+          "match": "\\b(class)(\\s+)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.wbs" },
+            "3": { "name": "entity.name.type.class.wbs" }
+          }
+        },
+        {
+          "name": "keyword.control.wbs",
+          "match": "\\b(?:if|else|while|for|break|continue|return)\\b"
+        },
+        {
+          "name": "storage.modifier.wbs",
+          "match": "\\b(?:const|public|private)\\b"
+        },
+        {
+          "name": "keyword.declaration.wbs",
+          "match": "\\b(?:namespace|func|new)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.primitive.wbs",
+          "match": "\\b(?:void|int|float|double|bool|string|char)\\b"
+        }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.wbs",
+          "match": "\\b(?:print|input|toInt|toFloat|toString)(?=\\s*\\()"
+        }
+      ]
+    },
+    "function-calls": {
+      "patterns": [
+        {
+          "name": "entity.name.function.wbs",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.wbs",
+          "match": "(?:\\+\\+|--|\\+=|-=|\\*=|/=|==|!=|>=|<=|&&|\\|\\||[+*/%=<>!-])"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.wbs",
+          "match": "[{}()\\[\\];,.]"
+        }
+      ]
+    }
+  }
+}
