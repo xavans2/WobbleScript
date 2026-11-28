@@ -22,7 +22,7 @@ int usage(const char* exe)
 {
     std::cerr<<"Usage: "<<exe<<" [lexer|parse|check] <source.wbs>\n       "<<exe
              <<" compile <source.wbs> [-o output.wbc]\n       "<<exe
-             <<" disassemble <input.wbc>\n       "<<exe<<" run <program.wbc|program.wbs>\n";
+             <<" disassemble <input.wbc>\n       "<<exe<<" run <program.wbc|program.wbs> [--memory-stats]\n";
     return 2;
 }
 
@@ -57,7 +57,7 @@ int compileFile(const std::string& input,const std::string& output)
     std::cout<<"Compiled "<<input<<" -> "<<output<<'\n';return 0;
 }
 
-int runFile(const std::string& path)
+int runFile(const std::string& path,const bool showMemoryStats)
 {
     wobble::Bytecode bytecode;
     if(std::filesystem::path(path).extension()==".wbs")
@@ -68,7 +68,20 @@ int runFile(const std::string& path)
         bytecode=wobble::BytecodeReader::readFile(path);
     else
     {std::cerr<<"run expects a .wbs source file or .wbc bytecode file.\n";return 2;}
-    wobble::VirtualMachine machine(std::move(bytecode));static_cast<void>(machine.run());return 0;
+    wobble::VirtualMachine machine(std::move(bytecode));static_cast<void>(machine.run());
+    if(showMemoryStats)
+    {
+        const auto& s=machine.memoryStatistics();
+        std::cout<<"Memory Statistics\n-----------------\n"
+                 <<"Manual Allocated:      "<<s.manualAllocatedBytes<<" bytes\n"
+                 <<"Managed Allocated:     "<<s.managedAllocatedBytes<<" bytes\n"
+                 <<"Peak Memory:           "<<s.peakMemoryBytes<<" bytes\n"
+                 <<"Active Allocations:    "<<s.activeAllocations<<"\n"
+                 <<"Total Allocations:     "<<s.totalAllocationCount<<"\n"
+                 <<"Total Deallocations:   "<<s.totalDeallocationCount<<"\n"
+                 <<"Garbage Collections:   "<<s.collectionCount<<'\n';
+    }
+    return 0;
 }
 }
 
@@ -85,7 +98,8 @@ int main(const int argc,char* argv[])
         }
         if(argc==3&&std::string(argv[1])=="disassemble")
         {const auto code=wobble::BytecodeReader::readFile(argv[2]);wobble::Disassembler::write(code,std::cout);return 0;}
-        if(argc==3&&std::string(argv[1])=="run")return runFile(argv[2]);
+        if(argc>=3&&argc<=4&&std::string(argv[1])=="run")
+        {const bool stats=argc==4&&std::string(argv[3])=="--memory-stats";if(argc==4&&!stats)return usage(argv[0]);return runFile(argv[2],stats);}
 
         std::string command="lexer";int path=1;
         if(argc==3&&(std::string(argv[1])=="lexer"||std::string(argv[1])=="parse"||std::string(argv[1])=="check"))

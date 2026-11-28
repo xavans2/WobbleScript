@@ -1,0 +1,17 @@
+using Mm;
+
+namespace Main {
+    class Player {
+        public int health = 100;
+    }
+
+    class Program {
+        void Main() {
+            Player player = new Player();
+            print(player.health);
+            print(Mm.getObjectCount());
+            Mm.collect();
+            print(Mm.getCollectionCount());
+        }
+    }
+}

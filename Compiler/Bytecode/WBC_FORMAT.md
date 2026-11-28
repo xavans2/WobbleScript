@@ -8,7 +8,7 @@ WBC is a portable byte stream. Every integer is serialized explicitly in little-
 | --- | --- |
 | Magic | 4 bytes: `WBC\0` |
 | Version | `u16`, currently 1 |
-| Flags | `u16`, currently 0 |
+| Flags | `u16`; bit 0 enables `Mm`, all other bits are reserved |
 | String table | `u32` count, then `u32` byte length and UTF-8 bytes per string |
 | Constants | `u32` count, then tag and tag-specific payload |
 | Globals | `u32` count, each four `u32`: name string, qualified-name string, type string, slot |
@@ -45,8 +45,12 @@ Each argument to the variadic `print` builtin is passed through the native `toSt
 | `ARRAY_GET` | pop array and index, push element |
 | `ARRAY_SET` | pop array, index and value, push assigned value |
 | `ARRAY_LENGTH` | pop array, push length |
+| `NEW_POINTER type, mode` | pop element count (mode 0) or wrapped object (mode 1), push manual pointer |
+| `LOAD_POINTER`, `DEREFERENCE` | pop pointer, push pointed value |
+| `STORE_POINTER` | pop pointer and value, push assigned value |
+| `POINTER_COMPARE` | pop two pointer values, push bool |
 
-`ALLOC` pops a non-negative integer byte count and pushes a safe pointer handle; `FREE` validates and releases that handle. Pointer values do not expose raw host addresses. The current AST has no manual allocation or deletion syntax, so WobbleScript source cannot emit these operations yet. Arrays and objects live in the VM-owned heap until the VM is destroyed; there is no garbage collector. The optional `Mm` namespace is not implemented.
+Pointer values are VM handles and never expose host addresses. `FREE` only accepts manual pointer allocations. `NEW_OBJECT` may carry an optional ownership operand (0 manual, 1 managed); its original one-operand form is manual. `NEW_ARRAY` follows the module ownership flag. Managed ownership requires the `Mm` flag, enabled in source only by `using Mm;`. Mark-and-sweep roots are the operand stack, globals, active frame locals, and references held in objects and arrays. Manual allocations are not swept. The `Mm` byte and object count APIs report live managed allocations.
 
 ## Current AST limitations
 

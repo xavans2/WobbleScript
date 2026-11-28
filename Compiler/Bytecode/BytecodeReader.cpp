@@ -64,7 +64,8 @@ Bytecode BytecodeReader::read(std::istream& in)
     Bytecode code;
     code.version = readU16(in);
     if (code.version != WbcFormatVersion) throw BytecodeError("Unsupported WBC bytecode version.");
-    if (readU16(in) != 0) throw BytecodeError("Unsupported WBC format flags.");
+    const auto flags=readU16(in);if((flags&~std::uint16_t{1})!=0)throw BytecodeError("Unsupported WBC format flags.");
+    code.mmEnabled=(flags&1U)!=0;
 
     const std::uint32_t strings = readCount(in, "string");
     code.stringTable.reserve(strings);
@@ -190,8 +191,13 @@ Bytecode BytecodeReader::read(std::istream& in)
         case Opcode::PushString: case Opcode::PushNull: case Opcode::PushChar:
         case Opcode::LoadLocal: case Opcode::StoreLocal: case Opcode::LoadGlobal: case Opcode::StoreGlobal:
         case Opcode::Jump: case Opcode::JumpIfFalse: case Opcode::JumpIfTrue: case Opcode::Return:
-        case Opcode::NewObject: case Opcode::NewArray: requireOperands(1); break;
-        case Opcode::Call: case Opcode::GetField: case Opcode::SetField: requireOperands(2); break;
+        case Opcode::NewObject:
+            if(operandCount!=1&&operandCount!=2)throw BytecodeError("Invalid operand count for NEW_OBJECT.");
+            if(operandCount==2&&(instruction.operands[1]<0||instruction.operands[1]>1))throw BytecodeError("Invalid object ownership mode.");
+            if(operandCount==2&&instruction.operands[1]==1&&!code.mmEnabled)throw BytecodeError("Managed object allocation requires Mm bytecode mode.");
+            break;
+        case Opcode::NewArray: requireOperands(1); break;
+        case Opcode::Call: case Opcode::GetField: case Opcode::SetField: case Opcode::NewPointer: requireOperands(2); break;
         default: requireOperands(0); break;
         }
         if (instruction.opcode == Opcode::Call && (instruction.operands[0] < 0 ||
@@ -209,6 +215,12 @@ Bytecode BytecodeReader::read(std::istream& in)
         if (instruction.opcode == Opcode::NewObject && (instruction.operands[0] < 0 ||
             static_cast<std::uint64_t>(instruction.operands[0]) >= code.classes.size()))
             throw BytecodeError("Invalid class reference in WBC instruction.");
+        if(instruction.opcode==Opcode::NewPointer)
+        {
+            const auto typeId=instruction.operands[0],mode=instruction.operands[1];
+            if(typeId<0||static_cast<std::uint64_t>(typeId)>=code.stringTable.size()||(mode!=0&&mode!=1))
+                throw BytecodeError("Invalid pointer allocation metadata.");
+        }
         if ((instruction.opcode == Opcode::GetField || instruction.opcode == Opcode::SetField) &&
             (instruction.operands[0] < 0 || static_cast<std::uint64_t>(instruction.operands[0]) >= code.classes.size() ||
              instruction.operands[1] < 0 || static_cast<std::uint64_t>(instruction.operands[1]) >=

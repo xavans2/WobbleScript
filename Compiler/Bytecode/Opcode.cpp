@@ -51,6 +51,11 @@ std::string_view opcodeName(const Opcode opcode) noexcept
     case Opcode::ConvertFloat: return "CONVERT_FLOAT";
     case Opcode::ConvertDouble: return "CONVERT_DOUBLE";
     case Opcode::Halt: return "HALT";
+    case Opcode::NewPointer: return "NEW_POINTER";
+    case Opcode::LoadPointer: return "LOAD_POINTER";
+    case Opcode::StorePointer: return "STORE_POINTER";
+    case Opcode::Dereference: return "DEREFERENCE";
+    case Opcode::PointerCompare: return "POINTER_COMPARE";
     }
     return "UNKNOWN";
 }
@@ -74,6 +79,10 @@ std::string_view opcodeStackEffect(const Opcode opcode) noexcept
         return "pop 1, push 1";
     case Opcode::Jump: return "no change (control transfer)";
     case Opcode::Halt: return "stop VM execution";
+    case Opcode::NewPointer: return "pop elementCount when not wrapping an object; push manual pointer";
+    case Opcode::LoadPointer: case Opcode::Dereference: return "pop pointer, push pointed value";
+    case Opcode::StorePointer: return "pop value and pointer, push assigned value";
+    case Opcode::PointerCompare: return "pop two pointers, push bool";
     case Opcode::Return: return "pop return value when operand is 1; transfer control";
     case Opcode::JumpIfFalse: case Opcode::JumpIfTrue: return "pop 1";
     case Opcode::Call: return "pop argc, push result when non-void";
@@ -92,6 +101,6 @@ std::string_view opcodeStackEffect(const Opcode opcode) noexcept
 bool isValidOpcode(const std::uint8_t value) noexcept
 {
     return value >= static_cast<std::uint8_t>(Opcode::PushInt) &&
-           value <= static_cast<std::uint8_t>(Opcode::ConvertDouble);
+           value <= static_cast<std::uint8_t>(Opcode::PointerCompare);
 }
 } // namespace wobble

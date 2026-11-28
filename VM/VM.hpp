@@ -3,12 +3,15 @@
 #include "CallFrame.hpp"
 #include "RuntimeError.hpp"
 #include "Stack.hpp"
+#include "Memory/MemoryManager.hpp"
+#include "../Runtime/Input/InputManager.hpp"
 #include "../Compiler/Bytecode/Bytecode.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <istream>
 #include <ostream>
+#include <random>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -19,6 +22,7 @@ struct VMOptions
 {
     std::size_t maximumStackSize = 1'000'000;
     std::size_t maximumCallDepth = 1024;
+    std::size_t managedCollectionThreshold = 64;
 };
 
 class VirtualMachine final
@@ -27,6 +31,7 @@ public:
     explicit VirtualMachine(Bytecode bytecode,VMOptions options = {});
     VirtualMachine(Bytecode bytecode,std::istream& input,std::ostream& output,VMOptions options = {});
     [[nodiscard]] RuntimeValue run();
+    [[nodiscard]] const MemoryStatistics& memoryStatistics() const noexcept { return memory_.statistics(); }
 
 private:
     struct Object { std::uint32_t classId=0; std::vector<RuntimeValue> fields; };
@@ -42,7 +47,11 @@ private:
     [[nodiscard]] std::uint32_t operandIndex(const Instruction& instruction,std::size_t index) const;
     [[nodiscard]] HeapEntry& heapEntry(const RuntimeValue& value,HeapKind expected,const SourceLocation& loc);
     [[nodiscard]] const HeapEntry& heapEntry(const RuntimeValue& value,HeapKind expected,const SourceLocation& loc) const;
-    [[nodiscard]] RuntimeValue allocate(HeapKind kind,HeapEntry entry,const SourceLocation& loc);
+    [[nodiscard]] RuntimeValue allocate(HeapKind kind,HeapEntry entry,const SourceLocation& loc,
+                                        bool managed=false,std::string type="",std::size_t elementCount=0);
+    [[nodiscard]] std::vector<RuntimeValue> gcRoots() const;
+    [[nodiscard]] std::vector<RuntimeValue> heapChildren(std::uint64_t id) const;
+    void collectGarbage(const SourceLocation& loc);
     void execute(const Instruction& instruction);
     void call(const Instruction& instruction);
     void returnFrom(const Instruction& instruction);
@@ -66,6 +75,9 @@ private:
     std::vector<CallFrame> frames_;
     std::vector<RuntimeValue> globals_;
     std::unordered_map<std::uint64_t,HeapEntry> heap_;
+    MemoryManager memory_;
+    InputManager inputManager_;
+    std::mt19937_64 randomEngine_{std::random_device{}()};
     std::uint64_t nextHeapId_=1;
     bool hasRun_=false;
     bool halted_=false;

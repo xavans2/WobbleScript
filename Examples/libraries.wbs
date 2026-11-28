@@ -1,0 +1,11 @@
+namespace Main {
+    class Program {
+        void Main() {
+            warn("Loading level", 2);
+            print("sqrt(81) =", Math.Sqrt(81));
+            print("sin(0) =", Math.Sin(0));
+            print("random integer-like range =", Math.Floor(Math.RandomRange(1, 7)));
+            err("Could not find optional save data");
+        }
+    }
+}

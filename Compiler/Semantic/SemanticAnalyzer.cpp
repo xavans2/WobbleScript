@@ -1,4 +1,5 @@
 #include "SemanticAnalyzer.hpp"
+#include "../../Runtime/Input/KeyCodes.hpp"
 
 #include <algorithm>
 #include <sstream>
@@ -46,6 +47,12 @@ std::string typeDescription(const std::string& type)
 {
     return type.empty() ? "<unknown>" : type;
 }
+bool compatiblePointerCreation(const std::string& target,const Expression* expression)
+{
+    if(!TypeSystem::isPointer(target))return false;
+    const auto* creation=dynamic_cast<const NewExpression*>(expression);
+    return creation&&!creation->pointerAllocation&&creation->typeName==TypeSystem::pointerElementType(target);
+}
 } // namespace
 
 SemanticResult SemanticAnalyzer::analyze(const Program& program)
@@ -54,6 +61,7 @@ SemanticResult SemanticAnalyzer::analyze(const Program& program)
     globalScope_ = std::make_unique<Scope>(ScopeKind::Global, "global");
     currentScope_ = globalScope_.get();
     mmImported_=containsMmImport(program.declarations);
+    inputManagerImported_=containsInputManagerImport(program.declarations);
     std::unordered_set<std::string> imported;
     const auto validateImports=[&](const auto& self,const std::vector<std::unique_ptr<Declaration>>& declarations)->void
     {
@@ -61,15 +69,17 @@ SemanticResult SemanticAnalyzer::analyze(const Program& program)
         {
             if(const auto* usingDecl=dynamic_cast<const UsingDeclaration*>(declaration.get()))
             {
-                if(usingDecl->name!="Mm")report("SEM7001","Unknown namespace import '"+usingDecl->name+"'.",usingDecl->location);
-                else if(!imported.insert(usingDecl->name).second)report("SEM7002","Duplicate namespace import 'Mm'.",usingDecl->location);
+                if(usingDecl->name!="Mm"&&usingDecl->name!="InputManager")report("SEM7001","Unknown namespace import '"+usingDecl->name+"'.",usingDecl->location);
+                else if(!imported.insert(usingDecl->name).second)report("SEM7002","Duplicate namespace import '"+usingDecl->name+"'.",usingDecl->location);
             }
             if(const auto* space=dynamic_cast<const NamespaceDeclaration*>(declaration.get()))self(self,space->declarations);
         }
     };
     validateImports(validateImports,program.declarations);
     registerBuiltins();
+    registerMathBuiltins();
     if(mmImported_)registerMmBuiltins();
+    if(inputManagerImported_)registerInputBuiltins();
     registerDeclarations(program.declarations, *globalScope_);
     analyzeDeclarations(program.declarations, *globalScope_);
     currentScope_ = nullptr;
@@ -83,6 +93,7 @@ void SemanticAnalyzer::reset()
     currentClassScope_ = nullptr;
     currentFunction_ = nullptr;
     mmImported_ = false;
+    inputManagerImported_ = false;
     loopDepth_ = 0;
     errors_.clear();
     reportedErrors_.clear();
@@ -98,6 +109,16 @@ bool SemanticAnalyzer::containsMmImport(const std::vector<std::unique_ptr<Declar
     {
         if(const auto* usingDecl=dynamic_cast<const UsingDeclaration*>(declaration.get());usingDecl&&usingDecl->name=="Mm")return true;
         if(const auto* space=dynamic_cast<const NamespaceDeclaration*>(declaration.get());space&&containsMmImport(space->declarations))return true;
+    }
+    return false;
+}
+
+bool SemanticAnalyzer::containsInputManagerImport(const std::vector<std::unique_ptr<Declaration>>& declarations)const
+{
+    for(const auto& declaration:declarations)if(declaration)
+    {
+        if(const auto* usingDecl=dynamic_cast<const UsingDeclaration*>(declaration.get());usingDecl&&usingDecl->name=="InputManager")return true;
+        if(const auto* space=dynamic_cast<const NamespaceDeclaration*>(declaration.get());space&&containsInputManagerImport(space->declarations))return true;
     }
     return false;
 }
@@ -119,10 +140,59 @@ void SemanticAnalyzer::registerBuiltins()
     };
 
     defineBuiltin("print", "void", {}, true);
+    defineBuiltin("warn", "void", {}, true);
+    defineBuiltin("err", "void", {}, true);
     defineBuiltin("input", "string", {{"prompt", "string", {"<builtin>", 1, 1}}});
     defineBuiltin("toInt", "int", {{"value", "string", {"<builtin>", 1, 1}}});
     defineBuiltin("toFloat", "float", {{"value", "string", {"<builtin>", 1, 1}}});
     defineBuiltin("toString", "string", {{"value", "any", {"<builtin>", 1, 1}}});
+}
+
+void SemanticAnalyzer::registerMathBuiltins()
+{
+    Scope* scope=globalScope_->createChild(ScopeKind::Namespace,"Math");
+    Symbol ns;ns.name="Math";ns.kind=SymbolKind::Namespace;ns.dataType="Math";ns.location={"<builtin>",1,1};ns.associatedScope=scope;
+    static_cast<void>(globalScope_->define(std::move(ns)));
+    const auto define=[&](const std::string& name,const std::string& result,const std::vector<std::string>& parameters)
+    {
+        Symbol symbol;symbol.name=name;symbol.kind=SymbolKind::Function;symbol.returnType=result;symbol.location={"<builtin>",1,1};
+        for(std::size_t i=0;i<parameters.size();++i)symbol.parameters.push_back({"arg"+std::to_string(i),parameters[i],{"<builtin>",1,1}});
+        static_cast<void>(scope->define(std::move(symbol)));
+    };
+    for(const auto* name:{"Sin","Cos","Tan","Sqrt","sqrt","Abs","Floor","Ceil","Round","Log","Exp","Random"})
+        define(name,"double",name==std::string("Random")?std::vector<std::string>{}:std::vector<std::string>{"double"});
+    for(const auto* name:{"Pow","Min","Max","RandomRange"})define(name,"double",{"double","double"});
+}
+
+void SemanticAnalyzer::registerInputBuiltins()
+{
+    const auto makeNamespace=[&](const std::string& name)
+    {
+        Scope* scope=globalScope_->createChild(ScopeKind::Namespace,name);
+        Symbol ns;ns.name=name;ns.kind=SymbolKind::Namespace;ns.dataType=name;ns.location={"<builtin>",1,1};ns.associatedScope=scope;
+        static_cast<void>(globalScope_->define(std::move(ns)));return scope;
+    };
+    Scope* manager=makeNamespace("InputManager");
+    Scope* input=makeNamespace("Input");
+    Scope* codes=makeNamespace("KeyCode");
+    const auto defineFunction=[&](Scope& scope,const std::string& name,const std::string& result,
+                                  const std::vector<std::string>& params)
+    {
+        Symbol symbol;symbol.name=name;symbol.kind=SymbolKind::Function;symbol.returnType=result;symbol.location={"<builtin>",1,1};
+        for(std::size_t i=0;i<params.size();++i)symbol.parameters.push_back({"arg"+std::to_string(i),params[i],{"<builtin>",1,1}});
+        static_cast<void>(scope.define(symbol));return symbol;
+    };
+    const auto key=defineFunction(*manager,"key","InputKeyState",{"int"});
+    const auto wait=defineFunction(*manager,"WaitForInput","int",{});
+    static_cast<void>(globalScope_->define(key));static_cast<void>(globalScope_->define(wait));
+    defineFunction(*manager,"Update","void",{});
+    defineFunction(*input,"Stick","InputStick",{"int"});
+    for(const auto& [name,value]:KeyCode::Constants)
+    {
+        if(name.empty())continue;
+        Symbol symbol;symbol.name=std::string(name);symbol.kind=SymbolKind::Constant;symbol.dataType="int";symbol.isConstant=true;
+        symbol.location={"<builtin>",1,1};symbol.returnType=std::to_string(value);static_cast<void>(codes->define(std::move(symbol)));
+    }
 }
 
 void SemanticAnalyzer::registerMmBuiltins()
@@ -329,7 +399,7 @@ void SemanticAnalyzer::analyzeDeclaration(const Declaration& declaration)
 
 void SemanticAnalyzer::analyzeUsing(const UsingDeclaration& declaration)
 {
-    if(declaration.name!="Mm")report("SEM7001","Unknown namespace import '"+declaration.name+"'.",declaration.location);
+    static_cast<void>(declaration); // Import validation runs before symbol registration.
 }
 
 void SemanticAnalyzer::analyzeNamespace(const NamespaceDeclaration& declaration)
@@ -680,7 +750,8 @@ bool SemanticAnalyzer::analyzeStatement(const Statement& statement)
                        "' cannot return a value.", returnStatement->location);
             }
             else if (value.type != UnknownType &&
-                     !TypeSystem::canAssign(currentFunction_->returnType, value.type))
+                     !TypeSystem::canAssign(currentFunction_->returnType, value.type)&&
+                     !compatiblePointerCreation(currentFunction_->returnType,returnStatement->value.get()))
             {
                 report("SEM2001", "Cannot return " + value.type + " from a function returning " +
                        currentFunction_->returnType + ".", returnStatement->location);
@@ -781,6 +852,14 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeMemberAccess(
     {
         return {};
     }
+
+    if(object.type=="InputKeyState"&&(expression.member=="isPressed"||
+       expression.member=="wasPressedThisFrame"||expression.member=="isReleased"))
+        return ExpressionInfo{"bool",nullptr,nullptr,false};
+    if(object.type=="InputStick"&&expression.member=="Read")
+        return ExpressionInfo{"InputStickRead",nullptr,nullptr,false};
+    if(object.type=="InputStickRead"&&(expression.member=="X"||expression.member=="Y"))
+        return ExpressionInfo{"float",nullptr,nullptr,false};
 
     if (expression.member == "Length" && object.type.size() >= 2 &&
         object.type.compare(object.type.size() - 2, 2, "[]") == 0)
@@ -997,7 +1076,7 @@ SemanticAnalyzer::ExpressionInfo SemanticAnalyzer::analyzeAssignment(
 
     if (expression.op == "=")
     {
-        if (!TypeSystem::canAssign(target.type, value.type))
+        if (!TypeSystem::canAssign(target.type, value.type)&&!compatiblePointerCreation(target.type,expression.value.get()))
         {
             report("SEM2001", "Cannot assign " + value.type + " to " + target.type + ".",
                    expression.location);
@@ -1261,7 +1340,8 @@ void SemanticAnalyzer::checkCallArguments(
         }
         const ExpressionInfo argument = analyzeExpression(*arguments[index]);
         if (index < checkCount && argument.type != UnknownType &&
-            !TypeSystem::canAssign(function.parameters[index].type, argument.type))
+            !TypeSystem::canAssign(function.parameters[index].type, argument.type)&&
+            !compatiblePointerCreation(function.parameters[index].type,arguments[index].get()))
         {
             report("SEM2001", "Argument " + std::to_string(index + 1) + " of '" +
                    function.name + "' expects " + function.parameters[index].type +

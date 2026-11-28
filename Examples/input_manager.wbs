@@ -1,0 +1,25 @@
+using InputManager;
+
+namespace Main {
+    class Program {
+        void Main() {
+            InputManager.Update();
+
+            if (key(KeyCode.Space).wasPressedThisFrame) {
+                print("Space was pressed this frame");
+            }
+
+            if (key(KeyCode.MouseLeft).isPressed) {
+                print("Mouse button is held");
+            }
+
+            float leftX = Input.Stick(0).Read.X;
+            float leftY = Input.Stick(0).Read.Y;
+            float secondPadRightX = Input.Stick(4).Read.X;
+            print("left stick", leftX, leftY, "second gamepad right X", secondPadRightX);
+
+            int inputCode = WaitForInput();
+            print("Received input code", inputCode);
+        }
+    }
+}

@@ -18,6 +18,8 @@ namespace Main
 
             print(name);
             print("Health", health);
+            print("Speed", speed);
+            print("Alive", alive);
         }
     }
 }

@@ -17,6 +17,7 @@ public:
     [[nodiscard]] RuntimeValue& peek(const SourceLocation& location = {});
     [[nodiscard]] std::size_t size()const noexcept{return values_.size();}
     [[nodiscard]] bool empty()const noexcept{return values_.empty();}
+    [[nodiscard]] const std::vector<RuntimeValue>& values() const noexcept { return values_; }
     void discardTo(std::size_t size,const SourceLocation& location = {});
 private:
     std::size_t maximumSize_;

@@ -36,6 +36,8 @@ private:
     void emitFunction(const FunctionWork& work);
     void emitStatement(const Statement& statement);
     std::string emitExpression(const Expression& expression);
+    std::string emitExpressionAs(const Expression& expression,const std::string& expectedType);
+    std::string emitPointerAllocation(const NewExpression& expression);
     void convert(const std::string& from, const std::string& to, const SourceLocation& loc);
     std::string typeOf(const Expression& expression) const;
     void emitCall(const FunctionCallExpression& call);
@@ -63,5 +65,6 @@ private:
     std::uint32_t currentClass_ = NoFunction;
     std::uint32_t currentFunction_ = NoFunction;
     std::uint32_t nextLocal_ = 0;
+    bool inputManagerEnabled_ = false;
 };
 } // namespace wobble

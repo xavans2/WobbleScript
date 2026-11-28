@@ -39,6 +39,8 @@ std::string nodeLabel(const Node& node)
     if (dynamic_cast<const Program*>(&node)) return "Program";
     if (const auto* value = dynamic_cast<const NamespaceDeclaration*>(&node))
         return "NamespaceDeclaration (" + value->name + ")";
+    if (const auto* value = dynamic_cast<const UsingDeclaration*>(&node))
+        return "UsingDeclaration (" + value->name + ")";
     if (const auto* value = dynamic_cast<const ClassDeclaration*>(&node))
         return "ClassDeclaration (" + value->name + ")";
     if (const auto* value = dynamic_cast<const FunctionDeclaration*>(&node))
@@ -50,6 +52,7 @@ std::string nodeLabel(const Node& node)
     if (dynamic_cast<const WhileStatement*>(&node)) return "WhileStatement";
     if (dynamic_cast<const ForStatement*>(&node)) return "ForStatement";
     if (dynamic_cast<const ReturnStatement*>(&node)) return "ReturnStatement";
+    if (dynamic_cast<const DeleteStatement*>(&node)) return "DeleteStatement";
     if (dynamic_cast<const BreakStatement*>(&node)) return "BreakStatement";
     if (dynamic_cast<const ContinueStatement*>(&node)) return "ContinueStatement";
     if (const auto* value = dynamic_cast<const AssignmentExpression*>(&node))
@@ -70,7 +73,7 @@ std::string nodeLabel(const Node& node)
         return "IdentifierExpression (" + value->name + ")";
     if (dynamic_cast<const FunctionCallExpression*>(&node)) return "FunctionCallExpression";
     if (const auto* value = dynamic_cast<const MemberAccessExpression*>(&node))
-        return "MemberAccessExpression (" + value->member + ")";
+        return std::string("MemberAccessExpression (") + (value->throughPointer ? "->" : ".") + value->member + ")";
     if (dynamic_cast<const ArrayAccessExpression*>(&node)) return "ArrayAccessExpression";
     if (const auto* value = dynamic_cast<const NewExpression*>(&node))
         return "NewExpression (" + value->typeName + ")";
@@ -157,6 +160,10 @@ std::vector<Child> childrenOf(const Node& node)
     {
         addNode("Value", value->value.get());
     }
+    else if (const auto* value=dynamic_cast<const DeleteStatement*>(&node))
+    {
+        addNode("Target",value->target.get());
+    }
     else if (const auto* value = dynamic_cast<const AssignmentExpression*>(&node))
     {
         addNode("Target", value->target.get());
@@ -188,6 +195,8 @@ std::vector<Child> childrenOf(const Node& node)
     }
     else if (const auto* value = dynamic_cast<const NewExpression*>(&node))
     {
+        if(value->pointerAllocation)addLeaf("Pointer allocation");
+        if(value->arraySize)addNode("Element count",value->arraySize.get());
         for (const auto& argument : value->arguments)
             addNode(nodeLabel(*argument), argument.get());
     }

@@ -77,6 +77,7 @@ struct FunctionMetadata
 struct Bytecode
 {
     std::uint16_t version = WbcFormatVersion;
+    bool mmEnabled = false;
     std::uint32_t entryFunctionId = NoFunction;
     std::vector<std::string> stringTable;
     std::vector<BytecodeConstant> constants;

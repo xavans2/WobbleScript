@@ -35,11 +35,23 @@ add_library(wobble_vm
     ../VM/CallFrame.cpp
     ../VM/RuntimeError.cpp
     ../VM/RuntimeValue.cpp
+    ../VM/Memory/MemoryManager.cpp
+    ../Runtime/Input/InputManager.cpp
     ../VM/Stack.cpp
     ../VM/VM.cpp
 )
 target_include_directories(wobble_vm PUBLIC "${PROJECT_SOURCE_DIR}/VM")
 target_link_libraries(wobble_vm PUBLIC wobble_bytecode)
+find_package(SDL2 QUIET CONFIG)
+if(TARGET SDL2::SDL2)
+    target_link_libraries(wobble_vm PRIVATE SDL2::SDL2)
+    target_compile_definitions(wobble_vm PRIVATE WOBBLE_HAS_SDL2=1)
+elseif(TARGET SDL2::SDL2-static)
+    target_link_libraries(wobble_vm PRIVATE SDL2::SDL2-static)
+    target_compile_definitions(wobble_vm PRIVATE WOBBLE_HAS_SDL2=1)
+else()
+    message(WARNING "SDL2 was not found; InputManager compiles with its injectable no-device backend.")
+endif()
 
 add_executable(WobbleScript main.cpp)
 target_link_libraries(WobbleScript PRIVATE wobble_vm)

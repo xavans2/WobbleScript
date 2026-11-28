@@ -20,6 +20,7 @@ void Disassembler::write(const Bytecode& code,std::ostream& out)
             }
             else if((in.opcode==Opcode::Jump||in.opcode==Opcode::JumpIfFalse||in.opcode==Opcode::JumpIfTrue)&&v>=0&&static_cast<std::size_t>(v)<offsets.size())out<<"@"<<offsets[static_cast<std::size_t>(v)];
             else if(in.opcode==Opcode::Call&&j==0&&v>=0&&static_cast<std::size_t>(v)<code.functions.size()){const auto& f=code.functions[static_cast<std::size_t>(v)];out<<(f.qualifiedName<code.stringTable.size()?code.stringTable[f.qualifiedName]:"<bad function>");}
+            else if(in.opcode==Opcode::NewPointer&&j==0&&v>=0&&static_cast<std::size_t>(v)<code.stringTable.size())out<<code.stringTable[static_cast<std::size_t>(v)];
             else out<<v;
         }
         if(in.sourceFile<code.stringTable.size())out<<"  ; "<<code.stringTable[in.sourceFile]<<":"<<in.line<<":"<<in.column;

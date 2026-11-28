@@ -51,7 +51,12 @@ enum class Opcode : std::uint8_t
     Free,
     ConvertFloat,
     ConvertDouble,
-    Halt
+    Halt,
+    NewPointer,
+    LoadPointer,
+    StorePointer,
+    Dereference,
+    PointerCompare
 };
 
 [[nodiscard]] std::string_view opcodeName(Opcode opcode) noexcept;

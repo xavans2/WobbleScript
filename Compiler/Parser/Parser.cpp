@@ -435,8 +435,10 @@ std::string Parser::parseType(const bool allowVoid)
     }
     const Token typeToken = advance();
     std::string type = typeToken.value;
-    if (match(TokenType::LeftBracket))
+    if (check(TokenType::LeftBracket) && currentIndex_ + 1 < tokens_.size() &&
+        tokens_[currentIndex_ + 1].type == TokenType::RightBracket)
     {
+        static_cast<void>(advance());
         consume(TokenType::RightBracket, "Expected ']' after '[' in array type.");
         type += "[]";
     }

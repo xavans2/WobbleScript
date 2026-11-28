@@ -1,0 +1,14 @@
+namespace Main
+{
+    class Program
+    {
+        void Main()
+        {
+            bool running = true;
+            while (running)
+            {
+                // add code here
+            }
+        }
+    }
+}

@@ -168,6 +168,32 @@ void testMemberAccessAndArrays()
     expect(hasError(result, "Undefined class 'Ghost'"), "object creation class lookup checked");
 }
 
+void testMemoryNamespacesAndPointers()
+{
+    const auto good=analyze("using Mm; namespace Main { class Item {} class Program { void Main() { "
+        "Item* item = new Item(); Mm.collect(); int bytes = Mm.getAllocatedBytes(); } } }");
+    expect(good.successful(), "Mm API and manual pointer types are accepted together");
+    const auto unknown=analyze("using Missing; void Test() {}");
+    expect(countCode(unknown,"SEM7001")==1, "unknown namespace import is reported once");
+    const auto missingImport=analyze("void Test() { int count = Mm.getObjectCount(); }");
+    expect(hasError(missingImport,"Undefined variable 'Mm'"), "Mm API requires explicit import");
+    const auto badPointer=analyze("void Test() { int value = 1; delete value; }");
+    expect(hasError(badPointer,"delete requires a pointer"), "delete rejects non-pointer values");
+}
+
+void testInputManagerLibrary()
+{
+    const auto valid=analyze("using InputManager; namespace Main { class Program { void Main() { "
+        "bool down = key(KeyCode.Space).isPressed; bool tapped = InputManager.key(KeyCode.GamepadA).wasPressedThisFrame; "
+        "bool up = key(KeyCode.MouseLeft).isReleased; float x = Input.Stick(0).Read.X; "
+        "float y = Input.Stick(4).Read.Y; int code = WaitForInput(); InputManager.Update(); } } }");
+    expect(valid.successful(), "InputManager keyboard, mouse, gamepad and stick expressions are accepted");
+    const auto missingImport=analyze("void Test() { int code = WaitForInput(); }");
+    expect(hasError(missingImport,"Undefined function 'WaitForInput'"), "InputManager requires explicit import");
+    const auto badProperty=analyze("using InputManager; void Test() { bool bad = key(KeyCode.Space).wasPressed; }");
+    expect(hasError(badProperty,"has no accessible members"), "unknown key state property is rejected");
+}
+
 void testMultipleErrorsAndLocations()
 {
     const auto result = analyze("void Test() { int value = \"bad\"; missing = false; }",
@@ -198,6 +224,8 @@ int main()
     testFunctionsAndReturns();
     testScopesAndControlFlow();
     testMemberAccessAndArrays();
+    testMemoryNamespacesAndPointers();
+    testInputManagerLibrary();
     testMultipleErrorsAndLocations();
 
     if (failures != 0)

@@ -460,6 +460,34 @@ float value = toFloat("3.14");
 string text = toString(100);
 ```
 
+## 12.4 Diagnostics and Math
+
+`warn(...)` prints yellow text and `err(...)` prints red text. The `Math`
+namespace provides `Sin`, `Cos`, `Tan`, `Sqrt` (also `sqrt`), `Pow`, `Abs`,
+`Floor`, `Ceil`, `Round`, `Log`, `Exp`, `Min`, `Max`, `Random`, and
+`RandomRange`. Math functions return `double`; `Random()` returns `[0,1)` and
+`RandomRange(min, max)` returns `[min, max)`.
+
+## 12.5 Keyboard, Mouse, and Gamepad Input
+
+Import the library and poll once at the start of each game frame:
+
+```csharp
+using InputManager;
+
+InputManager.Update();
+bool jump = key(KeyCode.Space).wasPressedThisFrame;
+bool mouseHeld = key(KeyCode.MouseLeft).isPressed;
+float horizontal = Input.Stick(0).Read.X;
+int code = WaitForInput();
+```
+
+The key-state properties are `isPressed`, `wasPressedThisFrame`, and
+`isReleased`. `WaitForInput()` blocks until a keyboard, mouse, or gamepad button
+press and returns its integer key code. Stick IDs 0/1 are the first gamepad's
+left/right sticks, 3/4 the second's, then 6/7, and so on. SDL2 supplies native
+device events in the VM backend.
+
 ---
 
 # 13. Strings

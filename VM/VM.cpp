@@ -36,7 +36,7 @@ VirtualMachine::VirtualMachine(Bytecode bytecode,VMOptions options)
     :VirtualMachine(std::move(bytecode),std::cin,std::cout,options){}
 
 VirtualMachine::VirtualMachine(Bytecode bytecode,std::istream& input,std::ostream& output,VMOptions options)
-    :bytecode_(std::move(bytecode)),options_(options),stack_(options.maximumStackSize),input_(&input),output_(&output)
+    :bytecode_(std::move(bytecode)),options_(options),stack_(options.maximumStackSize),input_(&input),output_(&output),memory_(options.managedCollectionThreshold)
 {
     if(options_.maximumStackSize==0)throw RuntimeError("Maximum operand stack size must be greater than zero.");
     if(options_.maximumCallDepth==0)throw RuntimeError("Maximum call depth must be greater than zero.");
@@ -85,10 +85,37 @@ VirtualMachine::HeapEntry& VirtualMachine::heapEntry(const RuntimeValue& value,c
 }
 const VirtualMachine::HeapEntry& VirtualMachine::heapEntry(const RuntimeValue& value,const HeapKind expected,const SourceLocation& loc)const
 {return const_cast<VirtualMachine*>(this)->heapEntry(value,expected,loc);}
-RuntimeValue VirtualMachine::allocate(const HeapKind kind,HeapEntry entry,const SourceLocation& loc)
+RuntimeValue VirtualMachine::allocate(const HeapKind kind,HeapEntry entry,const SourceLocation& loc,
+                                      const bool managed,std::string type,const std::size_t elementCount)
 {
     if(nextHeapId_==0||nextHeapId_==UINT64_MAX)throw RuntimeError("Heap handle space exhausted.",loc);
-    const auto id=nextHeapId_++;entry.kind=kind;heap_.emplace(id,std::move(entry));return RuntimeValue(HeapReference{id,kind});
+    std::size_t bytes=sizeof(HeapEntry);
+    if(const auto* values=std::get_if<std::vector<RuntimeValue>>(&entry.contents))bytes+=values->size()*sizeof(RuntimeValue);
+    else if(const auto* raw=std::get_if<std::vector<std::uint8_t>>(&entry.contents))bytes+=raw->size();
+    else if(const auto* object=std::get_if<Object>(&entry.contents))bytes+=object->fields.size()*sizeof(RuntimeValue);
+    const auto id=nextHeapId_++;entry.kind=kind;heap_.emplace(id,std::move(entry));
+    try { memory_.track(Allocation{id,bytes,std::move(type),elementCount,managed?AllocationOwner::Managed:AllocationOwner::Manual,false,loc}); }
+    catch(const std::exception& e){heap_.erase(id);throw RuntimeError(std::string("Memory tracking failure: ")+e.what(),loc);}
+    return RuntimeValue(HeapReference{id,kind});
+}
+
+std::vector<RuntimeValue> VirtualMachine::gcRoots() const
+{
+    std::vector<RuntimeValue> roots=stack_.values();roots.insert(roots.end(),globals_.begin(),globals_.end());
+    for(const auto& frame:frames_)roots.insert(roots.end(),frame.locals.begin(),frame.locals.end());
+    return roots;
+}
+std::vector<RuntimeValue> VirtualMachine::heapChildren(const std::uint64_t id) const
+{
+    const auto found=heap_.find(id);if(found==heap_.end())return {};
+    if(const auto* values=std::get_if<std::vector<RuntimeValue>>(&found->second.contents))return *values;
+    if(const auto* object=std::get_if<Object>(&found->second.contents))return object->fields;
+    return {};
+}
+void VirtualMachine::collectGarbage(const SourceLocation& loc)
+{
+    try { for(const auto id:memory_.collect(gcRoots(),[this](const std::uint64_t id){return heapChildren(id);}))heap_.erase(id); }
+    catch(const std::exception& e){throw RuntimeError(std::string("Garbage collector failure: ")+e.what(),loc);}
 }
 
 RuntimeValue VirtualMachine::readConstant(const std::uint32_t id,const SourceLocation& loc)const
@@ -224,10 +251,96 @@ void VirtualMachine::pushFrame(const std::uint32_t functionId,std::vector<Runtim
 void VirtualMachine::invokeNative(const FunctionMetadata& function,std::vector<RuntimeValue> arguments,const SourceLocation& loc)
 {
     const std::string name=bytecode_.stringTable.at(function.name);
+    const std::string nameSpace=bytecode_.stringTable.at(function.nameSpace);
+    if(nameSpace=="Mm")
+    {
+        if(!bytecode_.mmEnabled)throw RuntimeError("Mm API is unavailable because using Mm; is missing.",loc);
+        if(!arguments.empty())throw RuntimeError("Mm API functions take no arguments.",loc);
+        if(name=="collect"){collectGarbage(loc);return;}
+        const auto& stats=memory_.statistics();
+        if(name=="getAllocatedBytes")stack_.push(RuntimeValue(static_cast<std::int64_t>(stats.managedAllocatedBytes)),loc);
+        else if(name=="getObjectCount")stack_.push(RuntimeValue(static_cast<std::int64_t>(stats.managedObjectCount)),loc);
+        else if(name=="getCollectionCount")stack_.push(RuntimeValue(static_cast<std::int64_t>(stats.collectionCount)),loc);
+        else throw RuntimeError("Unknown Mm API function '"+name+"'.",loc);
+        return;
+    }
+    if(nameSpace=="Math")
+    {
+        const auto unary=[&](const auto& operation)
+        {if(arguments.size()!=1)throw RuntimeError("Math."+name+" expects one number.",loc);stack_.push(RuntimeValue(static_cast<double>(operation(number(arguments[0],loc)))),loc);};
+        const auto binary=[&](const auto& operation)
+        {if(arguments.size()!=2)throw RuntimeError("Math."+name+" expects two numbers.",loc);stack_.push(RuntimeValue(static_cast<double>(operation(number(arguments[0],loc),number(arguments[1],loc)))),loc);};
+        if(name=="Sin")unary([](const long double x){return std::sin(x);});
+        else if(name=="Cos")unary([](const long double x){return std::cos(x);});
+        else if(name=="Tan")unary([](const long double x){return std::tan(x);});
+        else if(name=="Sqrt"||name=="sqrt")unary([&](const long double x){if(x<0)throw RuntimeError("Math.Sqrt requires a non-negative number.",loc);return std::sqrt(x);});
+        else if(name=="Abs")unary([](const long double x){return std::fabs(x);});
+        else if(name=="Floor")unary([](const long double x){return std::floor(x);});
+        else if(name=="Ceil")unary([](const long double x){return std::ceil(x);});
+        else if(name=="Round")unary([](const long double x){return std::round(x);});
+        else if(name=="Log")unary([&](const long double x){if(x<=0)throw RuntimeError("Math.Log requires a positive number.",loc);return std::log(x);});
+        else if(name=="Exp")unary([](const long double x){return std::exp(x);});
+        else if(name=="Pow")binary([](const long double a,const long double b){return std::pow(a,b);});
+        else if(name=="Min")binary([](const long double a,const long double b){return std::min(a,b);});
+        else if(name=="Max")binary([](const long double a,const long double b){return std::max(a,b);});
+        else if(name=="Random")
+        {if(!arguments.empty())throw RuntimeError("Math.Random expects no arguments.",loc);stack_.push(RuntimeValue(std::generate_canonical<double,53>(randomEngine_)),loc);}
+        else if(name=="RandomRange")
+        {
+            if(arguments.size()!=2)throw RuntimeError("Math.RandomRange expects a minimum and maximum.",loc);
+            const auto minimum=number(arguments[0],loc),maximum=number(arguments[1],loc);
+            if(!std::isfinite(minimum)||!std::isfinite(maximum)||minimum>maximum)throw RuntimeError("Math.RandomRange requires finite bounds with minimum <= maximum.",loc);
+            if(minimum==maximum)stack_.push(RuntimeValue(static_cast<double>(minimum)),loc);
+            else {std::uniform_real_distribution<double> distribution(static_cast<double>(minimum),static_cast<double>(maximum));stack_.push(RuntimeValue(distribution(randomEngine_)),loc);}
+        }
+        else throw RuntimeError("Unknown Math function '"+name+"'.",loc);
+        return;
+    }
+    if(nameSpace=="InputManager"||nameSpace=="Input")
+    {
+        const auto integerArgument=[&](const std::size_t index)
+        {
+            if(index>=arguments.size()||!std::holds_alternative<std::int64_t>(arguments[index].storage()))
+                throw RuntimeError("Input API expects integer arguments.",loc);
+            return std::get<std::int64_t>(arguments[index].storage());
+        };
+        if(name=="Update")
+        {if(!arguments.empty())throw RuntimeError("InputManager.Update expects no arguments.",loc);inputManager_.update();return;}
+        if(name=="WaitForInput")
+        {
+            if(!arguments.empty())throw RuntimeError("WaitForInput expects no arguments.",loc);
+            try{stack_.push(RuntimeValue(static_cast<std::int64_t>(inputManager_.waitForInput())),loc);}
+            catch(const std::exception& e){throw RuntimeError(e.what(),loc);}return;
+        }
+        if(name=="key"||name=="Stick")
+        {if(arguments.size()!=1)throw RuntimeError(name+" expects one integer argument.",loc);stack_.push(RuntimeValue(integerArgument(0)),loc);return;}
+        if(name=="isPressed"||name=="wasPressedThisFrame"||name=="isReleased")
+        {
+            if(arguments.size()!=1)throw RuntimeError("InputManager key state query expects one key code.",loc);
+            const auto code=integerArgument(0);if(code<INT32_MIN||code>INT32_MAX)throw RuntimeError("Key code is outside the supported range.",loc);
+            const bool pressed=name=="isPressed"?inputManager_.isPressed(static_cast<std::int32_t>(code)):
+                name=="wasPressedThisFrame"?inputManager_.wasPressedThisFrame(static_cast<std::int32_t>(code)):
+                inputManager_.isReleased(static_cast<std::int32_t>(code));stack_.push(RuntimeValue(pressed),loc);return;
+        }
+        if(name=="ReadX"||name=="ReadY")
+        {
+            if(arguments.size()!=1)throw RuntimeError("Input stick read expects one stick ID.",loc);
+            const auto id=integerArgument(0);if(id<INT32_MIN||id>INT32_MAX)throw RuntimeError("Stick ID is outside the supported range.",loc);
+            const float value=name=="ReadX"?inputManager_.stickX(static_cast<std::int32_t>(id)):
+                inputManager_.stickY(static_cast<std::int32_t>(id));stack_.push(RuntimeValue(value),loc);return;
+        }
+        throw RuntimeError("Unknown input function '"+nameSpace+"."+name+"'.",loc);
+    }
     if(name=="print")
     {
         for(std::size_t i=0;i<arguments.size();++i){if(i)*output_<<' ';*output_<<stringify(arguments[i],loc);}
         *output_<<'\n';if(!*output_)throw RuntimeError("Failed to write print output.",loc);return;
+    }
+    if(name=="warn"||name=="err")
+    {
+        *output_<<(name=="warn"?"\033[33m":"\033[31m");
+        for(std::size_t i=0;i<arguments.size();++i){if(i)*output_<<' ';*output_<<stringify(arguments[i],loc);}
+        *output_<<"\033[0m\n";if(!*output_)throw RuntimeError("Failed to write diagnostic output.",loc);return;
     }
     if(name=="input")
     {
@@ -359,7 +472,10 @@ void VirtualMachine::execute(const Instruction& instruction)
         const auto classId=arg(0);if(classId>=bytecode_.classes.size())throw RuntimeError("Invalid class ID.",loc);
         const auto& cls=bytecode_.classes[classId];Object object;object.classId=classId;object.fields.reserve(cls.fields.size());
         for(const auto& field:cls.fields){if(field.type>=bytecode_.stringTable.size())throw RuntimeError("Invalid field type metadata.",loc);object.fields.push_back(defaultField(bytecode_.stringTable[field.type]));}
-        stack_.push(allocate(HeapKind::Object,HeapEntry{HeapKind::Object,std::move(object)},loc),loc);return;
+        const bool managed=bytecode_.mmEnabled&&instruction.operands.size()>1&&instruction.operands[1]==1;
+        stack_.push(allocate(HeapKind::Object,HeapEntry{HeapKind::Object,std::move(object)},loc,managed,
+            bytecode_.stringTable.at(cls.name),cls.fields.size()),loc);
+        if(memory_.shouldCollect())collectGarbage(loc);return;
     }
     case Opcode::GetField:
     {
@@ -380,39 +496,80 @@ void VirtualMachine::execute(const Instruction& instruction)
         if(instruction.operands.empty()||instruction.operands[0]<0||static_cast<std::uint64_t>(instruction.operands[0])>stack_.size())throw RuntimeError("Invalid array element count.",loc);
         const auto count=static_cast<std::size_t>(instruction.operands[0]);std::vector<RuntimeValue> elements(count);
         for(std::size_t i=count;i>0;--i)elements[i-1]=pop(loc);
-        stack_.push(allocate(HeapKind::Array,HeapEntry{HeapKind::Array,std::move(elements)},loc),loc);return;
+        stack_.push(allocate(HeapKind::Array,HeapEntry{HeapKind::Array,std::move(elements)},loc,bytecode_.mmEnabled,"array",count),loc);
+        if(memory_.shouldCollect())collectGarbage(loc);return;
     }
     case Opcode::ArrayGet:
     {
         auto indexValue=pop(loc),arrayValue=pop(loc);if(!std::holds_alternative<std::int64_t>(indexValue.storage()))throw RuntimeError("Array index must be int.",loc);
-        const auto signedIndex=std::get<std::int64_t>(indexValue.storage());auto& array=std::get<std::vector<RuntimeValue>>(heapEntry(arrayValue,HeapKind::Array,loc).contents);
-        if(signedIndex<0||static_cast<std::uint64_t>(signedIndex)>=array.size())throw RuntimeError("Invalid array index.",loc);
-        stack_.push(array[static_cast<std::size_t>(signedIndex)],loc);return;
+        const auto signedIndex=std::get<std::int64_t>(indexValue.storage());if(!arrayValue.isHeapReference())throw RuntimeError("Expected an array or pointer handle.",loc);
+        const auto ref=std::get<HeapReference>(arrayValue.storage());if(ref.kind!=HeapKind::Array&&ref.kind!=HeapKind::Pointer)throw RuntimeError("Expected an array or pointer handle.",loc);
+        auto& contents=heapEntry(arrayValue,ref.kind,loc).contents;auto* array=std::get_if<std::vector<RuntimeValue>>(&contents);
+        if(!array)throw RuntimeError("Raw byte allocation cannot be indexed as typed values.",loc);
+        if(signedIndex<0||static_cast<std::uint64_t>(signedIndex)>=array->size())throw RuntimeError("Invalid array index.",loc);
+        stack_.push((*array)[static_cast<std::size_t>(signedIndex)],loc);return;
     }
     case Opcode::ArraySet:
     {
         auto value=pop(loc),indexValue=pop(loc),arrayValue=pop(loc);if(!std::holds_alternative<std::int64_t>(indexValue.storage()))throw RuntimeError("Array index must be int.",loc);
-        const auto signedIndex=std::get<std::int64_t>(indexValue.storage());auto& array=std::get<std::vector<RuntimeValue>>(heapEntry(arrayValue,HeapKind::Array,loc).contents);
-        if(signedIndex<0||static_cast<std::uint64_t>(signedIndex)>=array.size())throw RuntimeError("Invalid array index.",loc);
-        array[static_cast<std::size_t>(signedIndex)]=value;stack_.push(std::move(value),loc);return;
+        const auto signedIndex=std::get<std::int64_t>(indexValue.storage());if(!arrayValue.isHeapReference())throw RuntimeError("Expected an array or pointer handle.",loc);
+        const auto ref=std::get<HeapReference>(arrayValue.storage());if(ref.kind!=HeapKind::Array&&ref.kind!=HeapKind::Pointer)throw RuntimeError("Expected an array or pointer handle.",loc);
+        auto& contents=heapEntry(arrayValue,ref.kind,loc).contents;auto* array=std::get_if<std::vector<RuntimeValue>>(&contents);
+        if(!array)throw RuntimeError("Raw byte allocation cannot be indexed as typed values.",loc);
+        if(signedIndex<0||static_cast<std::uint64_t>(signedIndex)>=array->size())throw RuntimeError("Invalid array index.",loc);
+        (*array)[static_cast<std::size_t>(signedIndex)]=value;stack_.push(std::move(value),loc);return;
     }
     case Opcode::ArrayLength:
     {
-        auto arrayValue=pop(loc);const auto& array=std::get<std::vector<RuntimeValue>>(heapEntry(arrayValue,HeapKind::Array,loc).contents);
-        if(array.size()>static_cast<std::size_t>(INT64_MAX))throw RuntimeError("Array length exceeds int range.",loc);
-        stack_.push(RuntimeValue(static_cast<std::int64_t>(array.size())),loc);return;
+        auto arrayValue=pop(loc);if(!arrayValue.isHeapReference())throw RuntimeError("Expected an array or pointer handle.",loc);
+        const auto ref=std::get<HeapReference>(arrayValue.storage());if(ref.kind!=HeapKind::Array&&ref.kind!=HeapKind::Pointer)throw RuntimeError("Expected an array or pointer handle.",loc);
+        const auto& contents=heapEntry(arrayValue,ref.kind,loc).contents;const auto* array=std::get_if<std::vector<RuntimeValue>>(&contents);
+        if(!array)throw RuntimeError("Raw byte allocation has no array length.",loc);
+        if(array->size()>static_cast<std::size_t>(INT64_MAX))throw RuntimeError("Array length exceeds int range.",loc);
+        stack_.push(RuntimeValue(static_cast<std::int64_t>(array->size())),loc);return;
     }
     case Opcode::Alloc:
     {
         auto sizeValue=pop(loc);if(!std::holds_alternative<std::int64_t>(sizeValue.storage()))throw RuntimeError("ALLOC requires an int byte count on the stack.",loc);
         const auto signedSize=std::get<std::int64_t>(sizeValue.storage());if(signedSize<0||static_cast<std::uint64_t>(signedSize)>MaxAllocationBytes)throw RuntimeError("Invalid or excessive allocation size.",loc);
-        HeapEntry entry{HeapKind::Pointer,std::vector<std::uint8_t>(static_cast<std::size_t>(signedSize),0)};stack_.push(allocate(HeapKind::Pointer,std::move(entry),loc),loc);return;
+        HeapEntry entry{HeapKind::Pointer,std::vector<std::uint8_t>(static_cast<std::size_t>(signedSize),0)};stack_.push(allocate(HeapKind::Pointer,std::move(entry),loc,false,"byte",static_cast<std::size_t>(signedSize)),loc);return;
+    }
+    case Opcode::NewPointer:
+    {
+        if(instruction.operands.size()!=2)throw RuntimeError("NEW_POINTER expects type and mode operands.",loc);
+        const auto typeId=arg(0),mode=arg(1);if(typeId>=bytecode_.stringTable.size()||mode>1)throw RuntimeError("Invalid pointer allocation metadata.",loc);
+        std::vector<RuntimeValue> cells;
+        if(mode==1){auto object=pop(loc);static_cast<void>(heapEntry(object,HeapKind::Object,loc));cells.push_back(std::move(object));}
+        else {auto countValue=pop(loc);if(!std::holds_alternative<std::int64_t>(countValue.storage()))throw RuntimeError("Pointer element count must be int.",loc);
+            const auto count=std::get<std::int64_t>(countValue.storage());if(count<=0||static_cast<std::uint64_t>(count)>MaxAllocationBytes/sizeof(RuntimeValue))throw RuntimeError("Invalid or excessive pointer allocation size.",loc);
+            cells.resize(static_cast<std::size_t>(count),defaultField(bytecode_.stringTable[typeId]));}
+        const auto count=cells.size();stack_.push(allocate(HeapKind::Pointer,HeapEntry{HeapKind::Pointer,std::move(cells)},loc,false,bytecode_.stringTable[typeId],count),loc);return;
+    }
+    case Opcode::LoadPointer:case Opcode::Dereference:
+    {
+        auto pointer=pop(loc);auto& cells=std::get<std::vector<RuntimeValue>>(heapEntry(pointer,HeapKind::Pointer,loc).contents);
+        if(cells.empty())throw RuntimeError("Invalid pointer allocation has no elements.",loc);stack_.push(cells[0],loc);return;
+    }
+    case Opcode::StorePointer:
+    {
+        auto value=pop(loc),pointer=pop(loc);auto& cells=std::get<std::vector<RuntimeValue>>(heapEntry(pointer,HeapKind::Pointer,loc).contents);
+        if(cells.empty())throw RuntimeError("Invalid pointer allocation has no elements.",loc);cells[0]=value;stack_.push(std::move(value),loc);return;
+    }
+    case Opcode::PointerCompare:
+    {
+        const auto right=pop(loc),left=pop(loc);if((!left.isNull()&&!left.isHeapReference())||(!right.isNull()&&!right.isHeapReference()))throw RuntimeError("Pointer comparison requires pointers.",loc);
+        stack_.push(RuntimeValue(equal(left,right,loc)),loc);return;
     }
     case Opcode::Free:
     {
         auto pointer=pop(loc);if(pointer.isNull())throw RuntimeError("Cannot free a null pointer.",loc);
         const auto ref=std::get_if<HeapReference>(&pointer.storage());if(!ref||ref->kind!=HeapKind::Pointer)throw RuntimeError("FREE requires a pointer handle.",loc);
-        if(heap_.erase(ref->id)==0)throw RuntimeError("Invalid or already freed pointer (use after free).",loc);return;
+        if(heap_.find(ref->id)==heap_.end())throw RuntimeError("Invalid or already freed pointer (use after free).",loc);
+        try{if(memory_.get(ref->id).owner==AllocationOwner::Managed)throw RuntimeError("Cannot manually free managed memory.",loc);}
+        catch(const std::out_of_range&){throw RuntimeError("Invalid or already freed pointer (use after free).",loc);}
+        {const auto children=heapChildren(ref->id);memory_.deallocate(ref->id);heap_.erase(ref->id);
+            for(const auto& child:children)if(child.isHeapReference()){const auto childRef=std::get<HeapReference>(child.storage());if(childRef.kind==HeapKind::Object){try{if(memory_.get(childRef.id).owner==AllocationOwner::Manual){memory_.deallocate(childRef.id);heap_.erase(childRef.id);}}catch(const std::out_of_range&){} }} }
+        return;
     }
     case Opcode::ConvertFloat:case Opcode::ConvertDouble:
     {
@@ -445,6 +602,7 @@ RuntimeValue VirtualMachine::run()
     }
     catch(const RuntimeError&){halted_=true;frames_.clear();stack_.discardTo(0,lastLocation_);heap_.clear();throw;}
     catch(const std::exception& error){halted_=true;frames_.clear();stack_.discardTo(0,lastLocation_);heap_.clear();throw RuntimeError(std::string("VM runtime failure: ")+error.what(),lastLocation_);}
+    if(bytecode_.mmEnabled)collectGarbage(lastLocation_);
     return result_;
 }
 }

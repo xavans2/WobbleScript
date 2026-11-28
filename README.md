@@ -43,14 +43,20 @@ Compile through lexing, parsing, semantic analysis, and bytecode generation:
 ./build/Compiler/WobbleScript run Examples/hello.wbs
 ```
 
-The runnable examples are in `Examples/`: `hello.wbs`, `calculator.wbs`,
-`functions.wbs`, `loops.wbs`, `arrays.wbs`, and `objects.wbs`.
+The runnable examples are in `Examples/`, including `manual_memory.wbs`,
+`automatic_memory.wbs`, and `mixed_memory.wbs` for both memory modes.
 
 The default output replaces `.wbs` with `.wbc`. WBC version 1's portable
 little-endian layout, stack effects, and calling convention are documented in
 [`Compiler/Bytecode/WBC_FORMAT.md`](Compiler/Bytecode/WBC_FORMAT.md).
 The VM runtime model, memory handles, and supported opcodes are described in
 [`VM/README.md`](VM/README.md).
+
+Run with `--memory-stats` to inspect heap usage:
+
+```bash
+./build/Compiler/WobbleScript run Examples/automatic_memory.wbs --memory-stats
+```
 
 ## Semantic rules in v0.1
 
@@ -64,9 +70,18 @@ The VM runtime model, memory handles, and supported opcodes are described in
   types; ordering comparisons require numeric operands.
 - Duplicate declarations in one scope and variable shadowing in nested scopes
   are rejected. Variables in nested blocks do not escape those blocks.
-- `print`, `input`, `toInt`, `toFloat`, and `toString` are recognized as
-  built-in functions. `print` accepts values of any non-void type and the
-  bytecode compiler converts each argument to a string before calling it.
+- `print`, `warn`, `err`, `input`, `toInt`, `toFloat`, and `toString` are
+  built-in functions. `print` accepts any values and stringifies each argument;
+  `warn` writes yellow ANSI text and `err` writes red ANSI text.
+- `Math` provides `Sin`, `Cos`, `Tan`, `Sqrt`/`sqrt`, `Pow`, `Abs`, `Floor`,
+  `Ceil`, `Round`, `Log`, `Exp`, `Min`, `Max`, `Random`, and `RandomRange`.
+  Math functions return `double`. `Random()` returns a value in `[0, 1)`;
+  `RandomRange(min, max)` returns a value in `[min, max)` and requires finite
+  numeric bounds with `min <= max`.
+- `using InputManager;` enables keyboard, mouse, and gamepad queries. Call
+  `InputManager.Update()` once per frame, then query `key(KeyCode.Space)` or
+  `Input.Stick(0).Read.X`. Stick IDs use 0/1 for the first gamepad, 3/4 for the
+  second, and continue in pairs. SDL2 is used when available.
 - Constructor arguments are parsed and their expressions are analyzed, but the
   current AST has no constructor declarations to validate against.
 

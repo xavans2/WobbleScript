@@ -47,7 +47,7 @@ void BytecodeWriter::write(const Bytecode& code, std::ostream& out)
     if (code.version != WbcFormatVersion) throw BytecodeError("Unsupported WBC version.");
     out.write("WBC\0", 4);
     writeU16(out, code.version);
-    writeU16(out, 0); // format flags; must be zero in version 1
+    writeU16(out, code.mmEnabled ? 1U : 0U); // bit 0 enables optional Mm runtime support
 
     if (code.stringTable.size() > UINT32_MAX || code.constants.size() > UINT32_MAX ||
         code.globals.size() > UINT32_MAX || code.classes.size() > UINT32_MAX ||

@@ -1,0 +1,18 @@
+using Mm;
+
+namespace Main {
+    class Player {
+        public int health = 100;
+    }
+
+    class Program {
+        void Main() {
+            Player* manualPlayer = new Player();
+            Player managedPlayer = new Player();
+            manualPlayer->health = 80;
+            print(manualPlayer->health, managedPlayer.health);
+            delete manualPlayer;
+            Mm.collect();
+        }
+    }
+}
