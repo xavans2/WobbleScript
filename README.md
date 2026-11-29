@@ -87,14 +87,33 @@ shared objects. See the [concurrency design and benchmark](VM/CONCURRENCY.md).
 
 ## Language benchmark
 
-This local benchmark compares WobbleScript with 13 other languages on one
-250,000-iteration integer workload. Each result is the median of five runs on
-an Intel Mac; process startup is included and compilation is excluded. On this
-workload, WobbleScript takes 0.055 s and Python takes 0.081 s, so WobbleScript
-is about 1.46× faster. Native C takes 0.0068 s. These numbers describe this
-workload and machine, not overall language performance.
-The VM quickens common local-integer arithmetic and comparison sequences during
-non-debug execution; values of other types keep the normal bytecode path.
+The WVM performance work reduces overhead in its interpreter loop and
+specializes common bytecode patterns:
+
+- The VM combines local integer increments, constant additions or subtractions,
+  and integer comparisons followed by conditional branches into quickened
+  operations during non-debug execution.
+- Quickened operations check that locals contain `int64` values and fall back
+  to regular bytecode for other types. Debugger runs keep single-instruction
+  stepping.
+- Each call frame caches its function's valid instruction range, avoiding
+  repeated function-metadata lookups in the interpreter loop and jump checks.
+- Operand stack `push`, `pop`, and `peek` operations are inline, removing
+  out-of-line calls from frequent VM operations while retaining bounds checks.
+
+On the same 250,000-iteration integer workload, WobbleScript's median fell
+from 0.055461 s to 0.047152 s (about 15% faster). The latest run compares
+WobbleScript with 13 other languages; each result is the median of five runs
+on an Intel Mac. Process startup is included and compilation is excluded.
+
+| Language | Median runtime | Comparison |
+| --- | ---: | --- |
+| WobbleScript | 0.047152 s | baseline |
+| Python | 0.082338 s | WobbleScript is about 1.75× faster |
+| C | 0.007798 s | about 6.05× faster than WobbleScript |
+
+All 12 project tests passed after these VM changes. These numbers describe one
+workload on one machine, not overall language performance.
 
 ![Runtime comparison chart](benchmarks/results/runtime.svg)
 

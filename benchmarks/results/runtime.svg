@@ -10,43 +10,43 @@
 <rect x="205" y="55" width="1.00" height="19" class="bar"/>
 <text x="212.0" y="69" class="value">0.01 s</text>
 <text x="193" y="99" text-anchor="end" class="label">C++</text>
-<rect x="205" y="84" width="3.82" height="19" class="bar"/>
-<text x="215.8" y="98" class="value">0.01 s</text>
+<rect x="205" y="84" width="1.16" height="19" class="bar"/>
+<text x="213.2" y="98" class="value">0.01 s</text>
 <text x="193" y="128" text-anchor="end" class="label">Rust</text>
-<rect x="205" y="113" width="23.10" height="19" class="bar"/>
-<text x="235.1" y="127" class="value">0.01 s</text>
+<rect x="205" y="113" width="7.81" height="19" class="bar"/>
+<text x="219.8" y="127" class="value">0.01 s</text>
 <text x="193" y="157" text-anchor="end" class="label">Perl</text>
-<rect x="205" y="142" width="249.21" height="19" class="bar"/>
-<text x="461.2" y="156" class="value">0.03 s</text>
+<rect x="205" y="142" width="235.14" height="19" class="bar"/>
+<text x="447.1" y="156" class="value">0.03 s</text>
 <text x="193" y="186" text-anchor="end" class="label">AWK</text>
-<rect x="205" y="171" width="281.07" height="19" class="bar"/>
-<text x="493.1" y="185" class="value">0.03 s</text>
+<rect x="205" y="171" width="261.86" height="19" class="bar"/>
+<text x="473.9" y="185" class="value">0.03 s</text>
 <text x="193" y="215" text-anchor="end" class="label">WobbleScript</text>
-<rect x="205" y="200" width="364.91" height="19" class="wobble"/>
-<text x="576.9" y="214" class="value">0.06 s</text>
+<rect x="205" y="200" width="319.19" height="19" class="wobble"/>
+<text x="531.2" y="214" class="value">0.05 s</text>
 <text x="193" y="244" text-anchor="end" class="label">Python</text>
-<rect x="205" y="229" width="430.41" height="19" class="bar"/>
-<text x="642.4" y="243" class="value">0.08 s</text>
-<text x="193" y="273" text-anchor="end" class="label">Visual Basic .NET</text>
-<rect x="205" y="258" width="444.42" height="19" class="bar"/>
-<text x="656.4" y="272" class="value">0.09 s</text>
-<text x="193" y="302" text-anchor="end" class="label">C#</text>
-<rect x="205" y="287" width="446.72" height="19" class="bar"/>
-<text x="658.7" y="301" class="value">0.09 s</text>
-<text x="193" y="331" text-anchor="end" class="label">TypeScript</text>
-<rect x="205" y="316" width="448.31" height="19" class="bar"/>
-<text x="660.3" y="330" class="value">0.09 s</text>
-<text x="193" y="360" text-anchor="end" class="label">JavaScript</text>
-<rect x="205" y="345" width="448.82" height="19" class="bar"/>
-<text x="660.8" y="359" class="value">0.09 s</text>
+<rect x="205" y="229" width="418.07" height="19" class="bar"/>
+<text x="630.1" y="243" class="value">0.08 s</text>
+<text x="193" y="273" text-anchor="end" class="label">TypeScript</text>
+<rect x="205" y="258" width="430.98" height="19" class="bar"/>
+<text x="643.0" y="272" class="value">0.09 s</text>
+<text x="193" y="302" text-anchor="end" class="label">JavaScript</text>
+<rect x="205" y="287" width="447.08" height="19" class="bar"/>
+<text x="659.1" y="301" class="value">0.10 s</text>
+<text x="193" y="331" text-anchor="end" class="label">Visual Basic .NET</text>
+<rect x="205" y="316" width="451.26" height="19" class="bar"/>
+<text x="663.3" y="330" class="value">0.10 s</text>
+<text x="193" y="360" text-anchor="end" class="label">C#</text>
+<rect x="205" y="345" width="451.28" height="19" class="bar"/>
+<text x="663.3" y="359" class="value">0.10 s</text>
 <text x="193" y="389" text-anchor="end" class="label">Ruby</text>
-<rect x="205" y="374" width="558.35" height="19" class="bar"/>
-<text x="770.3" y="388" class="value">0.17 s</text>
-<text x="193" y="418" text-anchor="end" class="label">Java</text>
-<rect x="205" y="403" width="649.82" height="19" class="bar"/>
-<text x="861.8" y="417" class="value">0.29 s</text>
-<text x="193" y="447" text-anchor="end" class="label">Tcl</text>
+<rect x="205" y="374" width="550.26" height="19" class="bar"/>
+<text x="762.3" y="388" class="value">0.17 s</text>
+<text x="193" y="418" text-anchor="end" class="label">Tcl</text>
+<rect x="205" y="403" width="647.05" height="19" class="bar"/>
+<text x="859.0" y="417" class="value">0.30 s</text>
+<text x="193" y="447" text-anchor="end" class="label">Java</text>
 <rect x="205" y="432" width="650.00" height="19" class="bar"/>
-<text x="862.0" y="446" class="value">0.29 s</text>
+<text x="862.0" y="446" class="value">0.30 s</text>
 <text x="24" y="493" class="note">5 runs; logarithmic bar scale. Runtime includes process startup; compile time excluded.</text>
 </svg>

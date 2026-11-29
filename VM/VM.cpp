@@ -203,9 +203,7 @@ void VirtualMachine::executeQuickInstruction(const QuickInstruction& instruction
         }
         if(!condition)
         {
-            const auto& function=metadata(frame.functionId,loc);
-            const std::size_t end=static_cast<std::size_t>(function.startInstruction)+function.instructionCount;
-            if(instruction.target<function.startInstruction||instruction.target>=end)
+            if(instruction.target<frame.instructionStart||instruction.target>=frame.instructionEnd)
                 throw RuntimeError("Invalid jump target.",loc);
             frame.instructionPointer=instruction.target;
         }
@@ -587,6 +585,8 @@ void VirtualMachine::pushFrame(const std::uint32_t functionId,std::vector<Runtim
     if(function.startInstruction>bytecode_->instructions.size()||function.instructionCount>bytecode_->instructions.size()-function.startInstruction)
         throw RuntimeError("Function instruction range is invalid.",loc);
     CallFrame frame;frame.functionId=functionId;frame.instructionPointer=function.startInstruction;
+    frame.instructionStart=function.startInstruction;
+    frame.instructionEnd=static_cast<std::size_t>(function.startInstruction)+function.instructionCount;
     frame.returnInstructionPointer=frames_.empty()?0:frames_.back().instructionPointer;
     frame.operandStackBase=operandBase;frame.locals.resize(function.localCount);frame.callSite=loc;
     if(arguments.size()>frame.locals.size())throw RuntimeError("Function parameters exceed local slot metadata.",loc);
@@ -938,9 +938,8 @@ void VirtualMachine::execute(const Instruction& instruction,const SourceLocation
     case Opcode::Not:{auto value=pop(loc);if(!value.isBoolean())throw RuntimeError("NOT requires a bool operand.",loc);stack_.push(RuntimeValue(!std::get<bool>(value.storage())),loc);return;}
     case Opcode::Jump:case Opcode::JumpIfFalse:case Opcode::JumpIfTrue:
     {
-        const auto target=arg(0);const auto& fn=metadata(frames_.back().functionId,loc);
-        const std::size_t end=static_cast<std::size_t>(fn.startInstruction)+fn.instructionCount;
-        if(target<fn.startInstruction||target>=end)throw RuntimeError("Invalid jump target.",loc);
+        const auto target=arg(0);const auto& frame=frames_.back();
+        if(target<frame.instructionStart||target>=frame.instructionEnd)throw RuntimeError("Invalid jump target.",loc);
         bool take=true;if(instruction.opcode!=Opcode::Jump){const bool condition=isTruthy(pop(loc),loc);take=instruction.opcode==Opcode::JumpIfTrue?condition:!condition;}
         if(take)frames_.back().instructionPointer=target;return;
     }
@@ -1083,9 +1082,8 @@ RuntimeValue VirtualMachine::run()
             if(activeEventCallbackId_==NoFunction&&!pendingCallbacks_.empty())
             {auto pending=std::move(pendingCallbacks_.front());pendingCallbacks_.pop_front();activeEventCallbackId_=pending.functionId;pushFrame(pending.functionId,std::move(pending.arguments),stack_.size(),lastLocation_);}
             if(frames_.empty())throw RuntimeError("VM stopped without returning from its entry function.");
-            auto& frame=frames_.back();const auto& fn=metadata(frame.functionId,{});
-            const std::size_t end=static_cast<std::size_t>(fn.startInstruction)+fn.instructionCount;
-            if(frame.instructionPointer<fn.startInstruction||frame.instructionPointer>=end)
+            auto& frame=frames_.back();
+            if(frame.instructionPointer<frame.instructionStart||frame.instructionPointer>=frame.instructionEnd)
                 throw RuntimeError("Instruction pointer left function range.",lastLocation_);
             const std::size_t instructionIndex=frame.instructionPointer;
             const auto& instruction=bytecode_->instructions[instructionIndex];
