@@ -11,25 +11,25 @@ language and tool behavior may change between releases.
 
 ## Download the SDK
 
-These refreshed 26.0.3 SDKs were built from the updated sources by [GitHub Actions](https://github.com/xavans2/WobbleScript/actions/runs/46254794914).
+These 26.0.4 SDKs were built from the updated sources by [GitHub Actions](https://github.com/xavans2/WobbleScript/actions/runs/46258120611).
 Choose the matching artifact below. Each artifact contains the SDK archive and
 its SHA-256 checksum. GitHub retains Actions artifacts for 90 days; there is no
 permanent GitHub Release download for this version yet.
 
 | Platform | SDK archive | Actions artifact |
 | --- | --- | --- |
-| Windows x64 | ZIP | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46254794914/artifacts/15307456958) |
-| Windows ARM64 | ZIP | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46254794914/artifacts/15307343450) |
-| macOS Intel (x64) | ZIP or TAR.GZ | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46254794914/artifacts/15308165560) |
-| macOS Apple Silicon (ARM64) | ZIP or TAR.GZ | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46254794914/artifacts/15307109222) |
-| Linux x64 | TAR.GZ | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46254794914/artifacts/15307446897) |
-| Linux ARM64 | TAR.GZ | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46254794914/artifacts/15307292303) |
+| Windows x64 | ZIP | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46258120611/artifacts/15309346220) |
+| Windows ARM64 | ZIP | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46258120611/artifacts/15309216783) |
+| macOS Intel (x64) | ZIP or TAR.GZ | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46258120611/artifacts/15308424681) |
+| macOS Apple Silicon (ARM64) | ZIP or TAR.GZ | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46258120611/artifacts/15309275722) |
+| Linux x64 | TAR.GZ | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46258120611/artifacts/15309041294) |
+| Linux ARM64 | TAR.GZ | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46258120611/artifacts/15309181010) |
 
 **CI status:** the Windows x64 compiler and SDK package build, but the workflow
 currently reports a failing `ModuleTests` test. The Windows ARM64 SDK is
 cross-built on a Windows x64 runner, so its ARM64 test programs are not run.
 Linux and macOS jobs, including their tests, passed for this build. See the
-[workflow run](https://github.com/xavans2/WobbleScript/actions/runs/46254794914)
+[workflow run](https://github.com/xavans2/WobbleScript/actions/runs/46258120611)
 for job details.
 
 For extraction, PATH setup, and platform notes, see the
@@ -92,8 +92,8 @@ compiler diagnostics, project support, SDK selection, and commands for running,
 checking, compiling, building, debugging, and package management. It also
 contributes a WobbleScript file icon theme.
 
-The extension was packaged separately by [GitHub Actions](https://github.com/xavans2/WobbleScript/actions/runs/46254794914):
-[download the VSIX](https://github.com/xavans2/WobbleScript/actions/runs/46254794914/artifacts/15307667051),
+The extension was packaged by [GitHub Actions](https://github.com/xavans2/WobbleScript/actions/runs/46258120611):
+[download the VSIX](https://github.com/xavans2/WobbleScript/actions/runs/46258120611/artifacts/15309320446),
 then install it using **Extensions: Install from VSIX...**. It is not currently
 published on the Visual Studio Marketplace. For local development, open
 [`EditorSupport/vscode`](EditorSupport/vscode/README.md) in VS Code, run `npm ci`,
