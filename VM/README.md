@@ -84,3 +84,10 @@ The compiler emits typed pointer allocation, load, store, dereference, compare,
 and free operations for source pointer expressions. Raw byte `ALLOC` remains
 available to bytecode programs; typed pointer operations reject raw byte
 buffers. `HALT` remains available to bytecode.
+
+## Multicore execution
+
+Independent VM instances can run concurrently through the native C++ scheduler.
+This does not parallelize one VM instruction stream or expose a WobbleScript
+threading API. See the [concurrency architecture](CONCURRENCY.md) for context
+ownership, cancellation, memory rules, debugger behavior, tests, and benchmarks.

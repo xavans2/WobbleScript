@@ -80,6 +80,11 @@ See the [VM guide](VM/README.md), [bytecode format](Compiler/Bytecode/WBC_FORMAT
 [debugger guide](VM/Debugger/README.md), and
 [optimizer guide](Compiler/Optimizer/README.md) for implementation details.
 
+The WVM also has an internal C++ worker scheduler for concurrent execution of
+independent VM contexts over shared immutable bytecode. Each context owns its
+globals and memory; this does not add a WobbleScript `Threading` namespace or
+shared objects. See the [concurrency design and benchmark](VM/CONCURRENCY.md).
+
 ## VS Code and Cursor
 
 The VS Code extension provides `.wbs` syntax highlighting, snippets, IntelliSense,

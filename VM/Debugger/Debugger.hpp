@@ -64,6 +64,8 @@ struct DebugAllocationSnapshot
 struct DebugSnapshot
 {
     DebuggerState state = DebuggerState::Ready;
+    std::uint64_t executionContextId = 0;
+    std::string workerThreadId;
     std::size_t instructionIndex = 0;
     std::uint64_t instructionOffset = 0;
     SourceLocation location;

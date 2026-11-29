@@ -36,7 +36,7 @@ install(DIRECTORY Examples/ DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript/e
 install(DIRECTORY SDK/lib SDK/include SDK/licenses DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript")
 install(FILES README.md Documentation/QUICKSTART.md Documentation/PLATFORMS.md Documentation/PACKAGES.md
     Documentation/RELEASES.md Compiler/Bytecode/WBC_FORMAT.md
-    VM/Debugger/README.md Compiler/Optimizer/README.md
+    VM/README.md VM/Debugger/README.md VM/CONCURRENCY.md Compiler/Optimizer/README.md
     DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript/docs")
 install(FILES EditorSupport/vscode/README.md DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript/docs/vscode")
 install(FILES cmake/version.txt DESTINATION . RENAME version.txt)

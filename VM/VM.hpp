@@ -14,6 +14,8 @@
 #include <istream>
 #include <ostream>
 #include <random>
+#include <memory>
+#include <stop_token>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -25,6 +27,9 @@ struct VMOptions
     std::size_t maximumStackSize = 1'000'000;
     std::size_t maximumCallDepth = 1024;
     std::size_t managedCollectionThreshold = 64;
+    std::uint64_t executionContextId = 0;
+    bool enablePlatformBackend = true;
+    std::stop_token cancellationToken;
 };
 
 class VirtualMachine final
@@ -32,6 +37,8 @@ class VirtualMachine final
 public:
     explicit VirtualMachine(Bytecode bytecode,VMOptions options = {});
     VirtualMachine(Bytecode bytecode,std::istream& input,std::ostream& output,VMOptions options = {});
+    VirtualMachine(std::shared_ptr<const Bytecode> bytecode,std::istream& input,
+                   std::ostream& output,VMOptions options = {});
     [[nodiscard]] RuntimeValue run();
     [[nodiscard]] const MemoryStatistics& memoryStatistics() const noexcept { return memory_.statistics(); }
     void attachDebugger(DebuggerController* debugger);
@@ -39,7 +46,7 @@ public:
     [[nodiscard]] RuntimeValue evaluateDebugExpression(const std::string& expression,
                                                        std::size_t frameIndex = 0) const;
     [[nodiscard]] std::string formatDebugValue(const RuntimeValue& value) const;
-    [[nodiscard]] const Bytecode& bytecode() const noexcept { return bytecode_; }
+    [[nodiscard]] const Bytecode& bytecode() const noexcept { return *bytecode_; }
 
 private:
     struct Object { std::uint32_t classId=0; std::vector<RuntimeValue> fields; };
@@ -79,7 +86,7 @@ private:
     void pushFrame(std::uint32_t functionId,std::vector<RuntimeValue> arguments,
                    std::size_t operandBase,const SourceLocation& loc);
 
-    Bytecode bytecode_;
+    std::shared_ptr<const Bytecode> bytecode_;
     VMOptions options_;
     Stack stack_;
     std::istream* input_;

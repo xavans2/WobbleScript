@@ -75,6 +75,7 @@ target_link_libraries(wobble_optimizer PUBLIC wobble_bytecode)
 
 add_library(wobble_vm
     ../VM/CallFrame.cpp
+    ../VM/Concurrency/ExecutionScheduler.cpp
     ../VM/RuntimeError.cpp
     ../VM/RuntimeValue.cpp
     ../VM/Debugger/Debugger.cpp
@@ -87,7 +88,8 @@ add_library(wobble_vm
     ../VM/VM.cpp
 )
 target_include_directories(wobble_vm PUBLIC "${PROJECT_SOURCE_DIR}/VM")
-target_link_libraries(wobble_vm PUBLIC wobble_bytecode)
+find_package(Threads REQUIRED)
+target_link_libraries(wobble_vm PUBLIC wobble_bytecode Threads::Threads)
 find_package(SDL2 QUIET CONFIG)
 if(TARGET SDL2::SDL2)
     target_link_libraries(wobble_vm PRIVATE SDL2::SDL2)
