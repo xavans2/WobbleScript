@@ -3,6 +3,7 @@
 #include "../RuntimeError.hpp"
 #include "../RuntimeValue.hpp"
 #include "../Memory/Allocation.hpp"
+#include "Cancellation.hpp"
 #include "../../Compiler/Bytecode/Bytecode.hpp"
 
 #include <atomic>
@@ -16,7 +17,6 @@
 #include <mutex>
 #include <ostream>
 #include <queue>
-#include <stop_token>
 #include <string>
 #include <thread>
 #include <vector>
@@ -77,7 +77,7 @@ private:
 class ExecutionScheduler final
 {
 public:
-    using Work = std::function<RuntimeValue(std::stop_token, std::uint64_t,
+    using Work = std::function<RuntimeValue(CancellationToken, std::uint64_t,
                                             std::ostream&, MemoryStatistics&)>;
 
     explicit ExecutionScheduler(SchedulerOptions options = {});

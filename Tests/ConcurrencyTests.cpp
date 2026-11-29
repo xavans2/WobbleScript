@@ -58,7 +58,7 @@ void testCpuDetectionAndConfiguration()
             "recommended worker count exceeded its configured cap");
 
     wobble::ExecutionScheduler single({1, 1, wobble::ShutdownPolicy::Drain});
-    auto task = single.submit([](std::stop_token, std::uint64_t, std::ostream&, wobble::MemoryStatistics&) { return wobble::RuntimeValue(std::int64_t{7}); });
+    auto task = single.submit([](wobble::CancellationToken, std::uint64_t, std::ostream&, wobble::MemoryStatistics&) { return wobble::RuntimeValue(std::int64_t{7}); });
     require(std::get<std::int64_t>(task.get().storage()) == 7, "single-worker scheduler did not run a task");
     require(single.statistics().activeWorkerCount == 1, "single-core worker configuration was not respected");
 }
@@ -69,7 +69,7 @@ void testActualWorkerOverlap()
     std::atomic<int> active{0};
     std::atomic<int> peak{0};
     std::atomic<int> started{0};
-    const auto work = [&](std::stop_token, const std::uint64_t id, std::ostream&, wobble::MemoryStatistics&)
+    const auto work = [&](wobble::CancellationToken, const std::uint64_t id, std::ostream&, wobble::MemoryStatistics&)
     {
         const int nowActive = active.fetch_add(1, std::memory_order_acq_rel) + 1;
         int observed = peak.load(std::memory_order_relaxed);
@@ -179,7 +179,7 @@ void testCancellationAndShutdown()
 {
     wobble::ExecutionScheduler scheduler({1, 1, wobble::ShutdownPolicy::CancelPending, 1});
     std::atomic<bool> entered{false};
-    auto active = scheduler.submit([&](const std::stop_token token, std::uint64_t, std::ostream&, wobble::MemoryStatistics&)
+    auto active = scheduler.submit([&](const wobble::CancellationToken token, std::uint64_t, std::ostream&, wobble::MemoryStatistics&)
     {
         entered.store(true, std::memory_order_release);
         while (!token.stop_requested()) std::this_thread::yield();
@@ -187,10 +187,10 @@ void testCancellationAndShutdown()
         return wobble::RuntimeValue{};
     });
     require(waitFor([&] { return entered.load(std::memory_order_acquire); }), "cancellable work never started");
-    auto pending = scheduler.submit([](std::stop_token, std::uint64_t, std::ostream&, wobble::MemoryStatistics&)
+    auto pending = scheduler.submit([](wobble::CancellationToken, std::uint64_t, std::ostream&, wobble::MemoryStatistics&)
     { return wobble::RuntimeValue(std::int64_t{99}); });
     bool queueBounded = false;
-    try { static_cast<void>(scheduler.submit([](std::stop_token, std::uint64_t, std::ostream&, wobble::MemoryStatistics&) { return wobble::RuntimeValue{}; })); }
+    try { static_cast<void>(scheduler.submit([](wobble::CancellationToken, std::uint64_t, std::ostream&, wobble::MemoryStatistics&) { return wobble::RuntimeValue{}; })); }
     catch (const wobble::RuntimeError&) { queueBounded = true; }
     require(queueBounded, "scheduler queue exceeded its configured capacity");
     scheduler.shutdown();
@@ -200,7 +200,7 @@ void testCancellationAndShutdown()
             "queued context was not cancelled during scheduler shutdown");
     require(!scheduler.statistics().activeWorkerCount, "workers remained after scheduler shutdown");
     bool rejectsNewWork = false;
-    try { static_cast<void>(scheduler.submit([](std::stop_token, std::uint64_t, std::ostream&, wobble::MemoryStatistics&) { return wobble::RuntimeValue{}; })); }
+    try { static_cast<void>(scheduler.submit([](wobble::CancellationToken, std::uint64_t, std::ostream&, wobble::MemoryStatistics&) { return wobble::RuntimeValue{}; })); }
     catch (const wobble::RuntimeError&) { rejectsNewWork = true; }
     require(rejectsNewWork, "shut-down scheduler accepted new work");
 }

@@ -4,6 +4,7 @@
 #include "RuntimeError.hpp"
 #include "Stack.hpp"
 #include "Memory/MemoryManager.hpp"
+#include "Concurrency/Cancellation.hpp"
 #include "../Runtime/Input/InputManager.hpp"
 #include "../Compiler/Bytecode/Bytecode.hpp"
 #include "Debugger/Debugger.hpp"
@@ -15,7 +16,6 @@
 #include <ostream>
 #include <random>
 #include <memory>
-#include <stop_token>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -29,7 +29,7 @@ struct VMOptions
     std::size_t managedCollectionThreshold = 64;
     std::uint64_t executionContextId = 0;
     bool enablePlatformBackend = true;
-    std::stop_token cancellationToken;
+    CancellationToken cancellationToken;
 };
 
 class VirtualMachine final

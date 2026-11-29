@@ -17,7 +17,7 @@ struct ExecutionContextState
 
     std::uint64_t contextId;
     ExecutionScheduler::Work work;
-    std::stop_source stopSource;
+    CancellationSource cancellation;
     std::promise<RuntimeValue> completion;
     std::shared_future<RuntimeValue> result;
     std::atomic<ExecutionStatus> executionStatus{ExecutionStatus::Queued};
@@ -81,7 +81,7 @@ MemoryStatistics ExecutionHandle::memoryStatistics() const
 }
 
 void ExecutionHandle::cancel() const noexcept
-{ if (state_) state_->stopSource.request_stop(); }
+{ if (state_) state_->cancellation.request_stop(); }
 
 void ExecutionHandle::wait() const
 { if (state_) state_->result.wait(); }
@@ -158,7 +158,7 @@ ExecutionHandle ExecutionScheduler::submitProgram(std::shared_ptr<const Bytecode
     if (!bytecode) throw std::invalid_argument("Cannot schedule a program with null bytecode.");
     return submit([bytecode = std::move(bytecode), input = std::move(input), requestedOptions,
                    debugger = std::move(debugger)]
-                  (const std::stop_token token, const std::uint64_t contextId,
+                  (const CancellationToken token, const std::uint64_t contextId,
                    std::ostream& programOutput, MemoryStatistics& memory) mutable
     {
         std::istringstream programInput(std::move(input));
@@ -222,7 +222,7 @@ void ExecutionScheduler::shutdown()
             }
         }
     }
-    for (const auto& context : contextsToCancel) context->stopSource.request_stop();
+    for (const auto& context : contextsToCancel) context->cancellation.request_stop();
     condition_.notify_all();
     for (auto& worker : workers_) if (worker.joinable()) worker.join();
     {std::lock_guard lock(mutex_);workers_.clear();}
@@ -243,7 +243,7 @@ void ExecutionScheduler::workerLoop()
             }
             context = std::move(queue_.front());
             queue_.pop();
-            if (context->stopSource.stop_requested())
+            if (context->cancellation.token().stop_requested())
             {
                 context->executionStatus.store(ExecutionStatus::Cancelled, std::memory_order_release);
                 {
@@ -267,9 +267,9 @@ void ExecutionScheduler::workerLoop()
         MemoryStatistics memory;
         try
         {
-            RuntimeValue value = context->work(context->stopSource.get_token(), context->contextId, capturedOutput, memory);
+            RuntimeValue value = context->work(context->cancellation.token(), context->contextId, capturedOutput, memory);
             {std::lock_guard lock(context->mutex);context->capturedOutput=capturedOutput.str();context->memory=memory;}
-            if (context->stopSource.stop_requested())
+            if (context->cancellation.token().stop_requested())
             {
                 context->executionStatus.store(ExecutionStatus::Cancelled, std::memory_order_release);
                 {
@@ -302,7 +302,7 @@ void ExecutionScheduler::workerLoop()
             try { std::rethrow_exception(exception); }
             catch (const std::exception& error) { message = error.what(); }
             catch (...) {}
-            const bool cancelled = context->stopSource.stop_requested();
+            const bool cancelled = context->cancellation.token().stop_requested();
             context->executionStatus.store(cancelled ? ExecutionStatus::Cancelled : ExecutionStatus::Failed,
                                            std::memory_order_release);
             {

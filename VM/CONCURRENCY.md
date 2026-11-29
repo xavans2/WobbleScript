@@ -25,7 +25,8 @@ shared storage.
 The internal C++ API is in
 [`Concurrency/ExecutionScheduler.hpp`](Concurrency/ExecutionScheduler.hpp).
 `ExecutionScheduler::submit` accepts native work that receives a cooperative
-`std::stop_token`, context ID, and context-local output stream.
+`CancellationToken`, context ID, context-local output stream, and the VM's
+memory statistics record.
 `submitProgram` runs the normal bytecode entry point on a worker, captures its
 input/output per context, and returns an `ExecutionHandle` with `get()`,
 `wait()`, `cancel()`, status, thread ID, captured output, and error text.
@@ -40,8 +41,9 @@ limit fails with a `RuntimeError` rather than growing without bound.
 `CancelPending` stops accepting tasks, requests cooperative cancellation of
 queued and running work, and joins all workers. `Drain` stops accepting tasks,
 lets queued work complete, and joins all workers. A C++ task that ignores its
-stop token can delay cancellation and shutdown; threads are never terminated
-forcibly. VM execution checks cancellation at each bytecode instruction.
+`CancellationToken` can delay cancellation and shutdown; threads are never
+terminated forcibly. VM execution checks cancellation at each bytecode
+instruction.
 
 `SchedulerStatistics` reports detected logical CPUs, worker count, queued and
 running contexts, and submitted/completed/cancelled/failed totals. It does not
