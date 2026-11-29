@@ -3,9 +3,6 @@
 ## 26.0.3
 
 - Updated the extension package to match WobbleScript 26.0.3.
-
-## 26.0.2
-
 - Added SemVer package resolution, local registry support, safe package archives, project-local installs, checksummed lock files, cache management, and package CLI commands.
 - Integrated locked package entry points with the existing import resolver.
 - Added package manifest schema, VS Code package actions, dependency completion, and missing-import quick fixes.
