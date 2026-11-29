@@ -49,6 +49,17 @@ public:
     [[nodiscard]] const Bytecode& bytecode() const noexcept { return *bytecode_; }
 
 private:
+    struct QuickInstruction
+    {
+        enum class Kind : std::uint8_t { None, AddLocalInt64, SubLocalInt64, CompareLocalInt64Jump };
+        Kind kind=Kind::None;
+        std::uint32_t slot=0;
+        std::int64_t immediate=0;
+        Opcode comparison=Opcode::Equal;
+        std::size_t target=0;
+        std::uint32_t skipCount=0;
+        std::size_t errorInstruction=0;
+    };
     struct Object { std::uint32_t classId=0; std::vector<RuntimeValue> fields; };
     struct HeapEntry
     {
@@ -59,6 +70,8 @@ private:
 
     [[nodiscard]] SourceLocation location(const Instruction& instruction) const;
     void setCurrentInstructionLocation(const Instruction& instruction);
+    void prepareQuickInstructions();
+    void executeQuickInstruction(const QuickInstruction& instruction,std::size_t bytecodeIndex);
     [[nodiscard]] const FunctionMetadata& metadata(std::uint32_t id,const SourceLocation& loc) const;
     [[nodiscard]] RuntimeValue pop(const SourceLocation& loc);
     [[nodiscard]] std::uint32_t operandIndex(const Instruction& instruction,std::size_t index,
@@ -90,6 +103,7 @@ private:
 
     std::shared_ptr<const Bytecode> bytecode_;
     VMOptions options_;
+    std::vector<QuickInstruction> quickInstructions_;
     SourceLocation currentInstructionLocation_;
     std::uint32_t currentInstructionSourceFile_=UINT32_MAX;
     Stack stack_;

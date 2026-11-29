@@ -16,17 +16,17 @@
 namespace
 {
 void require(bool condition,const char* message){if(!condition)throw std::runtime_error(message);}
-wobble::Bytecode compile(const std::string& source)
+wobble::Bytecode compile(const std::string& source,const bool includeDebugInfo=true)
 {
     wobble::Lexer lexer(source,"vm-test.wbs");wobble::Parser parser(lexer.tokenize());auto parsed=parser.parse();
     if(!parsed.successful()){for(const auto& e:parsed.errors)std::cerr<<e.what()<<'\n';throw std::runtime_error("VM fixture failed to parse");}
     wobble::SemanticAnalyzer analyzer;auto sem=analyzer.analyze(*parsed.program);
     if(!sem.successful()){for(const auto& e:sem.errors)std::cerr<<e.what()<<'\n';throw std::runtime_error("VM fixture failed semantic analysis");}
-    wobble::BytecodeGenerator generator;return generator.generate(*parsed.program,sem,"vm-test.wbs");
+    wobble::BytecodeGenerator generator;return generator.generate(*parsed.program,sem,"vm-test.wbs",includeDebugInfo);
 }
-std::string execute(const std::string& source,std::string input={})
+std::string execute(const std::string& source,std::string input={},const bool includeDebugInfo=true)
 {
-    auto bytecode=compile(source);std::istringstream in(std::move(input));std::ostringstream out;
+    auto bytecode=compile(source,includeDebugInfo);std::istringstream in(std::move(input));std::ostringstream out;
     wobble::VirtualMachine vm(std::move(bytecode),in,out);static_cast<void>(vm.run());return out.str();
 }
 void expectRuntimeError(const std::function<void()>& action,const std::string& text)
@@ -67,6 +67,23 @@ namespace Main {
 }
 )";
         require(execute(allFeatures)=="9 120 3 10 2 true ok\n","source-to-bytecode-to-VM output mismatch");
+
+        const std::string quickenedLoop=R"(namespace Main { class Program { void Main() {
+            int64 total = 1; int64 index = 0;
+            while (index < 250000) { total += 48271; if (total > 2147483647) { total -= 2147483647; } index++; }
+            print(total);
+        } } })";
+        require(execute(quickenedLoop,{},false)=="1330331766\n",
+                "quickened local integer loop changed execution without debug metadata");
+        const std::string quickenedDynamicFallback=R"(namespace Main { class Program { void Main() {
+            var value = "text"; value += 1;
+        } } })";
+        expectRuntimeError([&]{static_cast<void>(execute(quickenedDynamicFallback,{},false));},
+                           "ADD requires numeric operands");
+        const std::string quickenedOverflow=R"(namespace Main { class Program { void Main() {
+            int64 maximum = 9223372036854775807; maximum += 1;
+        } } })";
+        expectRuntimeError([&]{static_cast<void>(execute(quickenedOverflow,{},false));},"Integer overflow");
 
         std::istringstream emptyIn;std::ostringstream serialized;
         auto original=compile(allFeatures);wobble::BytecodeWriter::write(original,serialized);

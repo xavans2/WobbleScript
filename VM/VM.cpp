@@ -59,6 +59,7 @@ VirtualMachine::VirtualMachine(std::shared_ptr<const Bytecode> bytecode,std::ist
     if(options_.maximumCallDepth==0)throw RuntimeError("Maximum call depth must be greater than zero.");
     if(bytecode_->entryFunctionId==NoFunction||bytecode_->entryFunctionId>=bytecode_->functions.size())
         throw RuntimeError("Bytecode has no valid entry function.");
+    prepareQuickInstructions();
     std::size_t count=0;
     for(const auto& global:bytecode_->globals)
     {
@@ -85,6 +86,152 @@ void VirtualMachine::setCurrentInstructionLocation(const Instruction& instructio
     }
     currentInstructionLocation_.line=instruction.line;
     currentInstructionLocation_.column=instruction.column;
+}
+
+void VirtualMachine::prepareQuickInstructions()
+{
+    const auto& code=bytecode_->instructions;
+    quickInstructions_.resize(code.size());
+    std::vector<bool> branchTargets(code.size(),false);
+    for(const auto& instruction:code)
+    {
+        if((instruction.opcode==Opcode::Jump||instruction.opcode==Opcode::JumpIfFalse||
+            instruction.opcode==Opcode::JumpIfTrue)&&!instruction.operands.empty()&&
+           instruction.operands[0]>=0&&static_cast<std::uint64_t>(instruction.operands[0])<code.size())
+            branchTargets[static_cast<std::size_t>(instruction.operands[0])]=true;
+    }
+
+    const auto constantInteger=[&](const Instruction& instruction)->const std::int64_t*
+    {
+        if(instruction.opcode!=Opcode::PushInt||instruction.operands.size()!=1||instruction.operands[0]<0||
+           static_cast<std::uint64_t>(instruction.operands[0])>=bytecode_->constants.size())return nullptr;
+        const auto& constant=bytecode_->constants[static_cast<std::size_t>(instruction.operands[0])];
+        return constant.kind==ConstantKind::Integer?std::get_if<std::int64_t>(&constant.value):nullptr;
+    };
+    const auto hasInteriorBranch=[&](const std::size_t start,const std::size_t length)
+    {
+        for(std::size_t index=start+1;index<start+length;++index)
+            if(branchTargets[index])return true;
+        return false;
+    };
+
+    for(const auto& function:bytecode_->functions)
+    {
+        if(function.isNative||function.startInstruction>code.size()||
+           function.instructionCount>code.size()-function.startInstruction)continue;
+        const std::size_t begin=function.startInstruction;
+        const std::size_t end=begin+function.instructionCount;
+        for(std::size_t index=begin;index<end;)
+        {
+            const auto& first=code[index];
+            if(first.opcode!=Opcode::LoadLocal||first.operands.size()!=1||first.operands[0]<0||
+               static_cast<std::uint64_t>(first.operands[0])>UINT32_MAX)
+            {++index;continue;}
+            const auto slot=static_cast<std::uint32_t>(first.operands[0]);
+
+            // Fold local++ when the expression value is discarded.
+            if(index+5<end&&code[index+1].opcode==Opcode::Dup&&
+               constantInteger(code[index+2])&&*constantInteger(code[index+2])==1&&
+               code[index+3].opcode==Opcode::Add&&code[index+4].opcode==Opcode::StoreLocal&&
+               code[index+4].operands.size()==1&&code[index+4].operands[0]==slot&&
+               code[index+5].opcode==Opcode::Pop&&!hasInteriorBranch(index,6))
+            {
+                auto& quick=quickInstructions_[index];quick.kind=QuickInstruction::Kind::AddLocalInt64;
+                quick.slot=slot;quick.immediate=1;quick.skipCount=5;quick.errorInstruction=index+3;
+                index+=6;continue;
+            }
+
+            // Fold: local +/- integerConstant, with the assignment result popped.
+            if(index+5<end&&code[index+1].opcode==Opcode::PushInt&&
+               (code[index+2].opcode==Opcode::Add||code[index+2].opcode==Opcode::Sub)&&
+               code[index+3].opcode==Opcode::Dup&&code[index+4].opcode==Opcode::StoreLocal&&
+               code[index+4].operands.size()==1&&code[index+4].operands[0]==slot&&
+               code[index+5].opcode==Opcode::Pop&&!hasInteriorBranch(index,6))
+            {
+                const auto* value=constantInteger(code[index+1]);
+                if(value)
+                {
+                    auto& quick=quickInstructions_[index];
+                    quick.kind=code[index+2].opcode==Opcode::Add?QuickInstruction::Kind::AddLocalInt64:
+                                                                     QuickInstruction::Kind::SubLocalInt64;
+                    quick.slot=slot;quick.immediate=*value;quick.skipCount=5;quick.errorInstruction=index+2;
+                    index+=6;continue;
+                }
+            }
+
+            // Fold a local-vs-constant comparison directly into its conditional branch.
+            if(index+3<end&&code[index+1].opcode==Opcode::PushInt&&
+               (code[index+2].opcode==Opcode::Less||code[index+2].opcode==Opcode::LessEqual||
+                code[index+2].opcode==Opcode::Greater||code[index+2].opcode==Opcode::GreaterEqual)&&
+               code[index+3].opcode==Opcode::JumpIfFalse&&code[index+3].operands.size()==1&&
+               code[index+3].operands[0]>=0&&!hasInteriorBranch(index,4))
+            {
+                const auto* value=constantInteger(code[index+1]);
+                if(value)
+                {
+                    auto& quick=quickInstructions_[index];quick.kind=QuickInstruction::Kind::CompareLocalInt64Jump;
+                    quick.slot=slot;quick.immediate=*value;quick.comparison=code[index+2].opcode;
+                    quick.target=static_cast<std::size_t>(code[index+3].operands[0]);quick.skipCount=3;
+                    quick.errorInstruction=index+2;index+=4;continue;
+                }
+            }
+            ++index;
+        }
+    }
+}
+
+void VirtualMachine::executeQuickInstruction(const QuickInstruction& instruction,const std::size_t bytecodeIndex)
+{
+    const SourceLocation& loc=currentInstructionLocation_;
+    if(frames_.empty())throw RuntimeError("Quickened instruction has no active frame.",loc);
+    auto& frame=frames_.back();
+    if(instruction.slot>=frame.locals.size())
+    {execute(bytecode_->instructions[bytecodeIndex],loc);return;}
+    const auto* local=std::get_if<std::int64_t>(&frame.locals[instruction.slot].storage());
+    if(!local){execute(bytecode_->instructions[bytecodeIndex],loc);return;}
+    const std::int64_t left=*local;
+    if(instruction.kind==QuickInstruction::Kind::CompareLocalInt64Jump)
+    {
+        bool condition=false;
+        switch(instruction.comparison)
+        {
+        case Opcode::Less:condition=left<instruction.immediate;break;
+        case Opcode::LessEqual:condition=left<=instruction.immediate;break;
+        case Opcode::Greater:condition=left>instruction.immediate;break;
+        case Opcode::GreaterEqual:condition=left>=instruction.immediate;break;
+        default:throw RuntimeError("Invalid quickened comparison.",loc);
+        }
+        if(!condition)
+        {
+            const auto& function=metadata(frame.functionId,loc);
+            const std::size_t end=static_cast<std::size_t>(function.startInstruction)+function.instructionCount;
+            if(instruction.target<function.startInstruction||instruction.target>=end)
+                throw RuntimeError("Invalid jump target.",loc);
+            frame.instructionPointer=instruction.target;
+        }
+        else frame.instructionPointer+=instruction.skipCount;
+        return;
+    }
+
+    std::int64_t result=left;
+    if(instruction.kind==QuickInstruction::Kind::AddLocalInt64)
+    {
+        const auto right=instruction.immediate;
+        if((right>0&&left>INT64_MAX-right)||(right<0&&left<INT64_MIN-right))
+            throw RuntimeError("Integer overflow.",location(bytecode_->instructions[instruction.errorInstruction]));
+        result=left+right;
+    }
+    else if(instruction.kind==QuickInstruction::Kind::SubLocalInt64)
+    {
+        const auto right=instruction.immediate;
+        if((right<0&&left>INT64_MAX+right)||(right>0&&left<INT64_MIN+right))
+            throw RuntimeError("Integer overflow.",location(bytecode_->instructions[instruction.errorInstruction]));
+        result=left-right;
+    }
+    else throw RuntimeError("Invalid quickened instruction.",loc);
+
+    frame.locals[instruction.slot]=RuntimeValue(result);
+    frame.instructionPointer+=instruction.skipCount;
 }
 
 void VirtualMachine::attachDebugger(DebuggerController* debugger)
@@ -965,7 +1112,10 @@ RuntimeValue VirtualMachine::run()
                 }
             }
             ++frame.instructionPointer;
-            execute(instruction,currentInstructionLocation_);
+            const auto& quick=quickInstructions_[instructionIndex];
+            if(!debugger_&&quick.kind!=QuickInstruction::Kind::None)
+                executeQuickInstruction(quick,instructionIndex);
+            else execute(instruction,currentInstructionLocation_);
         }
     }
     catch(const RuntimeError& error)

@@ -90,9 +90,11 @@ shared objects. See the [concurrency design and benchmark](VM/CONCURRENCY.md).
 This local benchmark compares WobbleScript with 13 other languages on one
 250,000-iteration integer workload. Each result is the median of five runs on
 an Intel Mac; process startup is included and compilation is excluded. On this
-workload, WobbleScript now takes 0.47 s, down from 3.29 s before the VM
-optimizations (about 7× faster). C takes 0.0072 s on the same workload. These
-numbers describe this workload and machine, not overall language performance.
+workload, WobbleScript takes 0.055 s and Python takes 0.081 s, so WobbleScript
+is about 1.46× faster. Native C takes 0.0068 s. These numbers describe this
+workload and machine, not overall language performance.
+The VM quickens common local-integer arithmetic and comparison sequences during
+non-debug execution; values of other types keep the normal bytecode path.
 
 ![Runtime comparison chart](benchmarks/results/runtime.svg)
 

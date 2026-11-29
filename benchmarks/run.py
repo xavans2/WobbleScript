@@ -81,7 +81,7 @@ def main():
         perl=write(d,"perl/main.pl",f'''use strict; use warnings; use integer; my $x=1; for (1..{N}) {{ $x+=48271; $x-=2147483647 if $x>2147483647; }} print "$x\\n";\n''')
         tcl=write(d,"tcl/main.tcl",f'''set x 1\nfor {{set i 0}} {{$i < {N}}} {{incr i}} {{ incr x 48271; if {{$x > 2147483647}} {{ incr x -2147483647 }} }}\nputs $x\n''')
         awk=write(d,"awk/main.awk",f'''BEGIN {{ x=1; for(i=0;i<{N};i++) {{ x+=48271; if(x>2147483647)x-=2147483647 }} printf "%.0f\\n",x }}\n''')
-        wobble=write(d,"wobble/main.wbs",f'''namespace Main {{ class Program {{ void Main() {{ int64 x=1; int64 i=0; while(i<int64({N})) {{ x+=int64(48271); if(x>int64(2147483647)) {{ x-=int64(2147483647); }} i++; }} print(x); }} }} }}\n''')
+        wobble=write(d,"wobble/main.wbs",f'''namespace Main {{ class Program {{ void Main() {{ int64 x=1; int64 i=0; while(i<{N}) {{ x+=48271; if(x>2147483647) {{ x-=2147483647; }} i++; }} print(x); }} }} }}\n''')
         bins=d/"bin"; bins.mkdir()
         # Compile every compiled language before measuring. Keep flags in output metadata.
         sdk = subprocess.run(["xcrun", "--show-sdk-path"], text=True, capture_output=True).stdout.strip()
@@ -138,7 +138,7 @@ def main():
       for language in metadata["comparison_set"] if language not in installed]
     (OUT/"results.json").write_text(json.dumps(metadata,indent=2)+"\n")
     with (OUT/"results.csv").open("w",newline="") as f:
-        w=csv.DictWriter(f,fieldnames=["language","median_seconds","min_seconds","max_seconds","median_peak_rss_bytes","repeats","iterations","result"]); w.writeheader(); w.writerows(measured)
+        w=csv.DictWriter(f,fieldnames=["language","median_seconds","min_seconds","max_seconds","median_peak_rss_bytes","repeats","iterations","result"],lineterminator="\n"); w.writeheader(); w.writerows(measured)
     render_svg(measured,OUT/"runtime.svg")
     render_svg(measured,OUT/"memory.svg",memory=True)
     write_report(metadata,OUT/"README.md")
@@ -177,16 +177,21 @@ def render_svg(rows,path,memory=False):
 
 def write_report(m,path):
     w=next((r for r in m["results"] if r["language"]=="WobbleScript"),None)
-    lines=["# WobbleScript language benchmark", "", f"Date: {m['date_utc']}  ",f"Machine: `{m['machine']}`  ",f"Workload: {m['iterations']:,} recurrence iterations; {m['repeats']} runs (median).", "",
+    lines=["# WobbleScript language benchmark", "", f"Date: {m['date_utc']}",f"Machine: `{m['machine']}`",f"Workload: {m['iterations']:,} recurrence iterations; {m['repeats']} runs (median).", "",
       "## Results", "", "![Runtime chart](runtime.svg)", "", "![Peak memory chart](memory.svg)", "",
-      "| Language | Median runtime (s) | Median peak RSS (MiB) | Relative to WobbleScript |", "|---|---:|---:|---:|"]
+      "| Language | Median runtime (s) | Median peak RSS (MiB) | Speed comparison |", "|---|---:|---:|---|"]
     for r in sorted(m["results"],key=lambda x:x["median_seconds"]):
         rss=r["median_peak_rss_bytes"]
-        rel=(w["median_seconds"]/r["median_seconds"]) if w else None
         rss_text=f"{rss/1048576:.2f}" if rss else "n/a"
-        rel_text=f"{rel:.2f}× faster" if rel else "n/a"
+        if not w or r["language"]=="WobbleScript":
+            rel_text="baseline"
+        elif r["median_seconds"]<w["median_seconds"]:
+            rel_text=f"{w['median_seconds']/r['median_seconds']:.2f}× faster than WobbleScript"
+        else:
+            rel_text=f"WobbleScript {r['median_seconds']/w['median_seconds']:.2f}× faster"
         lines.append(f"| {r['language']} | {r['median_seconds']:.6f} | {rss_text} | {rel_text} |")
     lines += ["", "## Method", "", m["workload"], "",m["timing"], "",m["compiler_flags"], "",
+      "The WVM quickens guarded int64 local arithmetic, increment, and compare/branch sequences during execution. Non-int64 values fall back to the original bytecode, and debugger runs retain single-instruction stepping.", "",
       "Every implementation must print the same final checksum; a mismatched result is rejected. The measured process wall time includes runtime startup. C/C++/Rust/Swift/.NET/WobbleScript are compiled before timing; JVM warm-up is included. Peak resident set size uses each child process's OS resource usage report and includes runtime baseline.", "",
       "## Limitations", "", "This is one small integer-loop workload on one Intel Mac. It does not measure compilation speed, allocation-heavy programs, concurrency, I/O, graphics, or cross-machine performance. Different compilers and runtimes have different versions and optimization strategies. Treat this as a reproducible local comparison, not a general language ranking.", "",
       "## The 24-language comparison set", "",
