@@ -111,7 +111,17 @@ std::vector<Token> Lexer::tokenize()
         skipWhitespaceAndComments();
         if (!atEnd())
         {
-            scanToken(tokens);
+            if (peek() == '/' && peek(1) == '/' && peek(2) == '/')
+            {
+                const auto startLine = line_;
+                const auto startColumn = column_;
+                advance(); advance(); advance();
+                if (peek() == ' ') advance();
+                std::string text;
+                while (!atEnd() && peek() != '\r' && peek() != '\n') text += advance();
+                addToken(tokens, TokenType::DocumentationComment, std::move(text), startLine, startColumn);
+            }
+            else scanToken(tokens);
         }
     }
     addToken(tokens, TokenType::Eof, "", line_, column_);
@@ -170,6 +180,10 @@ void Lexer::skipWhitespaceAndComments()
             skipped = true;
         }
 
+        if (peek() == '/' && peek(1) == '/' && peek(2) == '/')
+        {
+            return;
+        }
         if (peek() == '/' && peek(1) == '/')
         {
             advance();

@@ -2,7 +2,7 @@
   "name": "wobblescript",
   "displayName": "WobbleScript Essentials",
   "description": "WobbleScript language support, diagnostics, SDK tools, and project commands.",
-  "version": "26.0.5",
+  "version": "26.0.6",
   "publisher": "Wobblabs",
   "license": "UNLICENSED",
   "repository": {
@@ -157,6 +157,22 @@
         "title": "WobbleScript: Open Documentation"
       },
       {
+        "command": "wobblescript.generateDocumentation",
+        "title": "WobbleScript: Generate Project Documentation"
+      },
+      {
+        "command": "wobblescript.previewDocumentation",
+        "title": "WobbleScript: Preview Generated Documentation"
+      },
+      {
+        "command": "wobblescript.checkDocumentation",
+        "title": "WobbleScript: Check Documentation"
+      },
+      {
+        "command": "wobblescript.insertDocComment",
+        "title": "WobbleScript: Insert Documentation Comment"
+      },
+      {
         "command": "wobblescript.selectIcons",
         "title": "WobbleScript: Select File Icon Theme"
       }
@@ -249,6 +265,21 @@
           "command": "wobblescript.buildProject",
           "when": "resourceExtname == .wbsproj",
           "group": "wobblescript@1"
+        },
+        {
+          "command": "wobblescript.generateDocumentation",
+          "when": "resourceExtname == .wbsproj || resourceExtname == .wbs",
+          "group": "wobblescript@2"
+        },
+        {
+          "command": "wobblescript.checkDocumentation",
+          "when": "resourceExtname == .wbsproj || resourceExtname == .wbs",
+          "group": "wobblescript@3"
+        },
+        {
+          "command": "wobblescript.insertDocComment",
+          "when": "editorLangId == wobblescript",
+          "group": "wobblescript@4"
         }
       ]
     },

@@ -67,6 +67,7 @@ enum class TokenType
     Semicolon,
     Comma,
     Dot,
+    DocumentationComment,
     Eof
 };
 

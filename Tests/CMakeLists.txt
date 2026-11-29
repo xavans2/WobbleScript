@@ -38,6 +38,10 @@ add_executable(OptimizerTests OptimizerTests.cpp)
 target_link_libraries(OptimizerTests PRIVATE wobble_vm wobble_optimizer)
 target_include_directories(OptimizerTests PRIVATE "${PROJECT_SOURCE_DIR}/Compiler" "${PROJECT_SOURCE_DIR}")
 
+add_executable(DocumentationTests DocumentationTests.cpp)
+target_link_libraries(DocumentationTests PRIVATE wobble_documentation)
+target_include_directories(DocumentationTests PRIVATE "${PROJECT_SOURCE_DIR}/Compiler")
+
 add_executable(DebuggerBenchmark EXCLUDE_FROM_ALL DebuggerBenchmark.cpp)
 target_link_libraries(DebuggerBenchmark PRIVATE wobble_vm)
 target_include_directories(DebuggerBenchmark PRIVATE "${PROJECT_SOURCE_DIR}/Compiler" "${PROJECT_SOURCE_DIR}")
@@ -58,6 +62,7 @@ if(MSVC)
     target_compile_options(PackageTests PRIVATE /W4 /permissive-)
     target_compile_options(DebuggerTests PRIVATE /W4 /permissive-)
     target_compile_options(OptimizerTests PRIVATE /W4 /permissive-)
+    target_compile_options(DocumentationTests PRIVATE /W4 /permissive-)
     target_compile_options(DebuggerBenchmark PRIVATE /W4 /permissive-)
     target_compile_options(OptimizerBenchmark PRIVATE /W4 /permissive-)
 else()
@@ -72,6 +77,7 @@ else()
     target_compile_options(PackageTests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(DebuggerTests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(OptimizerTests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(DocumentationTests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(DebuggerBenchmark PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(OptimizerBenchmark PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -90,6 +96,11 @@ add_test(NAME PackageManagerIntegration COMMAND "${CMAKE_COMMAND}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/PackageManagerIntegration.cmake")
 add_test(NAME DebuggerTests COMMAND DebuggerTests)
 add_test(NAME OptimizerTests COMMAND OptimizerTests)
+add_test(NAME DocumentationTests COMMAND DocumentationTests)
+add_test(NAME DocumentationCli COMMAND "${CMAKE_COMMAND}"
+    "-DWOBBLESCRIPT=$<TARGET_FILE:WobbleScript>"
+    "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/documentation-cli"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/DocumentationCli.cmake")
 add_test(NAME CliSmoke COMMAND "${CMAKE_COMMAND}"
     "-DWOBBLESCRIPT=$<TARGET_FILE:WobbleScript>"
     "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/cli-smoke"

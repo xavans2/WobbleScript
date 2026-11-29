@@ -72,6 +72,7 @@ const char* tokenTypeName(const TokenType type) noexcept
     case TokenType::Semicolon: return "SEMICOLON";
     case TokenType::Comma: return "COMMA";
     case TokenType::Dot: return "DOT";
+    case TokenType::DocumentationComment: return "DOC_COMMENT";
     case TokenType::Eof: return "EOF";
     }
     return "UNKNOWN";

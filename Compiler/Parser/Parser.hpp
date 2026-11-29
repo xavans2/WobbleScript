@@ -58,6 +58,7 @@ private:
 
     [[nodiscard]] std::unique_ptr<Declaration> parseDeclaration(
         AccessModifier access = AccessModifier::Default);
+    [[nodiscard]] std::string takeDocumentation();
     [[nodiscard]] std::unique_ptr<UsingDeclaration> parseUsing();
     [[nodiscard]] std::unique_ptr<ImportDeclaration> parseImport();
     [[nodiscard]] std::unique_ptr<NamespaceDeclaration> parseNamespace();

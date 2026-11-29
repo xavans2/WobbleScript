@@ -1,6 +1,6 @@
 {
   "name": "{{PROJECT_NAME}}",
-  "version": "26.0.5",
+  "version": "26.0.6",
   "entry": "Main.wbs",
   "sourceDirectories": ["."],
   "output": "Build/{{PROJECT_NAME}}.wbc",

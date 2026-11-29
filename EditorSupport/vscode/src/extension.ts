@@ -161,6 +161,56 @@ export function activate(context: vscode.ExtensionContext): void {
     const result = await execute(exe, ['clean', target], path.dirname(target));
     const channel = vscode.window.createOutputChannel('WobbleScript'); channel.append(result.stdout + result.stderr); channel.show();
   });
+  addCommand(context, 'wobblescript.generateDocumentation', async (uri?: vscode.Uri) => {
+    const selected = uri?.fsPath || projectFolder() || targetFile()?.uri.fsPath;
+    if (!selected) { vscode.window.showWarningMessage('Open a WobbleScript file or project first.'); return; }
+    const exe = await requireSdk(); if (!exe) return;
+    const cwd = fs.statSync(selected).isDirectory() ? selected : path.dirname(selected);
+    const result = await execute(exe, ['docs', 'generate', selected, '--format', 'all'], cwd);
+    const channel = vscode.window.createOutputChannel('WobbleScript Documentation');
+    channel.clear(); channel.appendLine(`$ wobble docs generate ${selected} --format all`);
+    if (result.stdout) channel.append(result.stdout); if (result.stderr) channel.append(result.stderr); channel.show(true);
+    if (result.code !== 0) { vscode.window.showErrorMessage('Documentation generation failed. See WobbleScript Documentation output.'); return; }
+    const action = await vscode.window.showInformationMessage('WobbleScript documentation generated.', 'Preview HTML');
+    if (action) await vscode.commands.executeCommand('wobblescript.previewDocumentation');
+  });
+  addCommand(context, 'wobblescript.checkDocumentation', async (uri?: vscode.Uri) => {
+    const selected = uri?.fsPath || projectFolder() || vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (!selected) { vscode.window.showWarningMessage('Open a WobbleScript project first.'); return; }
+    const exe = await requireSdk(); if (!exe) return;
+    const cwd = fs.statSync(selected).isDirectory() ? selected : path.dirname(selected);
+    const result = await execute(exe, ['docs', 'check', selected, '--warn-undocumented'], cwd);
+    const channel = vscode.window.createOutputChannel('WobbleScript Documentation');
+    channel.clear(); channel.appendLine(`$ wobble docs check ${selected} --warn-undocumented`);
+    if (result.stdout) channel.append(result.stdout); if (result.stderr) channel.append(result.stderr); channel.show(true);
+    if (result.code === 0) vscode.window.showInformationMessage('WobbleScript documentation check completed. See the output for findings.');
+    else vscode.window.showErrorMessage('WobbleScript documentation check found invalid references or examples. See the output.');
+  });
+  addCommand(context, 'wobblescript.previewDocumentation', async () => {
+    const root = projectFolder() || vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (!root) { vscode.window.showWarningMessage('Open a project folder to preview its generated docs.'); return; }
+    const html = vscode.Uri.file(path.join(root, 'docs', 'index.html'));
+    if (!fs.existsSync(html.fsPath)) { vscode.window.showWarningMessage('Generate documentation first with WobbleScript: Generate Project Documentation.'); return; }
+    await vscode.commands.executeCommand('vscode.open', html);
+  });
+  addCommand(context, 'wobblescript.insertDocComment', async () => {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.languageId !== 'wobblescript') { vscode.window.showWarningMessage('Open a WobbleScript source file first.'); return; }
+    const description = await vscode.window.showInputBox({ prompt: 'Short description for this declaration', placeHolder: 'Describe what this declaration does' });
+    if (!description?.trim()) return;
+    const position = new vscode.Position(editor.selection.active.line, 0);
+    await editor.edit(edit => edit.insert(position, `/// ${description.trim()}\n`));
+  });
+  context.subscriptions.push(vscode.languages.registerCodeActionsProvider({ language: 'wobblescript' }, {
+    provideCodeActions(document, range) {
+      const line = document.lineAt(range.start.line).text.trim();
+      const previous = range.start.line > 0 ? document.lineAt(range.start.line - 1).text.trim() : '';
+      if (!/^(?:(?:public|private|const)\s+)*(?:namespace|class|func|void|int\w*|float|double|bool|string|char|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+[A-Za-z_]\w*\s*(?:\(|\{|=|;)/.test(line) || previous.startsWith('///')) return [];
+      const action = new vscode.CodeAction('Add WobbleScript documentation comment', vscode.CodeActionKind.QuickFix);
+      action.command = { title: action.title, command: 'wobblescript.insertDocComment' };
+      return [action];
+    }
+  }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }));
   addCommand(context, 'wobblescript.createProject', async () => {
     const parent = await vscode.window.showOpenDialog({ canSelectFiles: false, canSelectFolders: true, canSelectMany: false, openLabel: 'Choose parent folder' });
     if (!parent?.length) return;

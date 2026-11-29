@@ -23,6 +23,7 @@ struct Node
     explicit Node(SourceLocation sourceLocation) : location(std::move(sourceLocation)) {}
     virtual ~Node() = default;
     SourceLocation location;
+    std::string documentation;
 };
 
 struct Expression : Node

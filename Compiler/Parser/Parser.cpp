@@ -228,43 +228,55 @@ void Parser::synchronize(const bool stopAtRightBrace)
 
 std::unique_ptr<Declaration> Parser::parseDeclaration(const AccessModifier access)
 {
+    const std::string documentation = takeDocumentation();
     AccessModifier declarationAccess=access;
     if(match(TokenType::Public))declarationAccess=AccessModifier::Public;
     else if(match(TokenType::Private))declarationAccess=AccessModifier::Private;
-    if (match(TokenType::Using)) return parseUsing();
-    if (match(TokenType::Import)) return parseImport();
+    if (match(TokenType::Using)) { auto node=parseUsing(); node->documentation=documentation; return node; }
+    if (match(TokenType::Import)) { auto node=parseImport(); node->documentation=documentation; return node; }
+    std::unique_ptr<Declaration> result;
     if (match(TokenType::Namespace))
     {
-        return parseNamespace();
+        result = parseNamespace();
     }
-    if (match(TokenType::Class))
+    else if (match(TokenType::Class))
     {
-        return parseClass(declarationAccess);
+        result = parseClass(declarationAccess);
     }
-
-    const bool isConstant = match(TokenType::Const);
-    if (match(TokenType::Func))
+    else
     {
-        std::string returnType = "void";
-        if (isTypedDeclarationStart())
+        const bool isConstant = match(TokenType::Const);
+        if (match(TokenType::Func))
         {
-            returnType = parseType(true);
+            std::string returnType = "void";
+            if (isTypedDeclarationStart()) returnType = parseType(true);
+            const Token& name = consume(TokenType::Identifier, "Expected a function name after 'func'.");
+            if (isConstant) throw error(name, "A function cannot be declared with 'const'.");
+            result = parseFunction(std::move(returnType), name, declarationAccess);
         }
-        const Token& name = consume(TokenType::Identifier,
-                                    "Expected a function name after 'func'.");
-        if (isConstant)
+        else
         {
-            throw error(name, "A function cannot be declared with 'const'.");
+            if (!isTypedDeclarationStart())
+            {
+                const std::string value = current().value.empty() ? "end of file" : current().value;
+                throw error(current(), "Unexpected token '" + value + "'.");
+            }
+            result = parseTypedDeclaration(declarationAccess, true, isConstant);
         }
-        return parseFunction(std::move(returnType), name, declarationAccess);
     }
+    if (result) result->documentation = documentation;
+    return result;
+}
 
-    if (!isTypedDeclarationStart())
+std::string Parser::takeDocumentation()
+{
+    std::string result;
+    while (match(TokenType::DocumentationComment))
     {
-        const std::string value = current().value.empty() ? "end of file" : current().value;
-        throw error(current(), "Unexpected token '" + value + "'.");
+        if (!result.empty()) result += '\n';
+        result += previous().value;
     }
-    return parseTypedDeclaration(declarationAccess, true, isConstant);
+    return result;
 }
 
 std::unique_ptr<UsingDeclaration> Parser::parseUsing()

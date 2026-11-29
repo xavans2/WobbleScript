@@ -11,6 +11,7 @@
 #include "../VM/Debugger/DebuggerCLI.hpp"
 #include "Modules/ImportResolver.hpp"
 #include "Packages/PackageManager.hpp"
+#include "Documentation/DocumentationGenerator.hpp"
 #include "../VM/VM.hpp"
 #include "../Runtime/Input/InputManager.hpp"
 
@@ -24,6 +25,7 @@
 #include <regex>
 #include <string>
 #include <cstdlib>
+#include <functional>
 #include <sstream>
 #include <unordered_set>
 #include <vector>
@@ -70,6 +72,7 @@ int usage(const char* exe)
              <<" debug <source.wbs|project-directory|program.wbc>\n       "<<exe
              <<" disassemble <input.wbc>\n       "<<exe<<" run <program.wbc|program.wbs|project-directory> [--memory-stats] [--profile[-all|-functions|-opcodes|-memory|-threads]] [--profile-json <file>]\n       "<<exe
              <<" new <project-name> [--template console|windowed|empty]\n       "<<exe<<" doctor\n       "<<exe<<" clean [project-directory|project.wbsproj]\n       "<<exe<<" --version | --help\n";
+    std::cerr<<"       "<<exe<<" docs [generate|check] [source.wbs|project|project.wbsproj|package.wbspkg] [--format markdown|html|all] [-o directory]\n";
     std::cerr<<"       "<<exe<<" install|add|remove|update|restore|list|search|info|pack|publish|cache|check ...\n";
     return 2;
 }
@@ -308,6 +311,259 @@ int buildProject(const std::filesystem::path& path,const std::string& configurat
     return 0;
 }
 
+std::optional<std::string> documentationJsonString(const std::string& json,const std::string& key)
+{
+    const std::regex expression("\\\""+key+"\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"\\\\])*)\\\"");std::smatch match;
+    if(!std::regex_search(json,match,expression))return std::nullopt;
+    std::string value=match[1].str();std::string decoded;decoded.reserve(value.size());
+    for(std::size_t i=0;i<value.size();++i)if(value[i]=='\\'&&i+1<value.size()){const char c=value[++i];decoded+=c=='n'?'\n':c=='t'?'\t':c; }else decoded+=value[i];
+    return decoded;
+}
+
+std::optional<bool> documentationJsonBool(const std::string& json,const std::string& key)
+{
+    const std::regex expression("\\\""+key+"\\\"\\s*:\\s*(true|false)");std::smatch match;
+    if(!std::regex_search(json,match,expression))return std::nullopt;return match[1].str()=="true";
+}
+
+std::vector<std::string> documentationJsonArray(const std::string& json,const std::string& key)
+{
+    const std::regex expression("\\\""+key+"\\\"\\s*:\\s*\\[([^\\]]*)\\]");std::smatch match;
+    if(!std::regex_search(json,match,expression))return {};
+    const std::string contents=match[1].str();const std::regex stringExpression("\\\"((?:\\\\.|[^\\\"\\\\])*)\\\"");
+    std::vector<std::string> values;for(std::sregex_iterator it(contents.begin(),contents.end(),stringExpression),end;it!=end;++it)values.push_back((*it)[1].str());return values;
+}
+
+std::vector<std::pair<std::string,std::string>> documentationJsonObject(const std::string& json,const std::string& key)
+{
+    const std::regex objectExpression("\\\""+key+"\\\"\\s*:\\s*\\{([^}]*)\\}");std::smatch object;
+    if(!std::regex_search(json,object,objectExpression))return {};
+    const std::string contents=object[1].str();const std::regex pairExpression("\\\"((?:\\\\.|[^\\\"\\\\])*)\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"\\\\])*)\\\"");
+    std::vector<std::pair<std::string,std::string>> values;
+    for(std::sregex_iterator it(contents.begin(),contents.end(),pairExpression),end;it!=end;++it)values.emplace_back((*it)[1].str(),(*it)[2].str());
+    return values;
+}
+
+bool documentationPathExcluded(const std::filesystem::path& file,const std::filesystem::path& root,
+                               const std::vector<std::string>& patterns)
+{
+    const auto relative=std::filesystem::relative(file,root).generic_string();
+    for(const auto& pattern:patterns)
+    {
+        std::string expression="(^|.*/)";
+        for(const char ch:pattern)
+        {
+            if(ch=='*')expression+=".*";
+            else if(ch=='?')expression+='.';
+            else {if(std::string(".\\+()[]{}^$|").find(ch)!=std::string::npos)expression+='\\';expression+=ch;}
+        }
+        expression+='$';
+        if(std::regex_match(relative,std::regex(expression)))return true;
+    }
+    return false;
+}
+
+bool loadDocumentationConfiguration(const std::filesystem::path& root,const std::filesystem::path& explicitConfig,
+                                    wobble::docs::DocumentationOptions& options)
+{
+    auto file=explicitConfig;
+    if(file.empty())
+        for(const auto& candidate:{root/"wbsdoc.json",root/".wbsdoc.json"})if(std::filesystem::is_regular_file(candidate)){file=candidate;break;}
+    if(file.empty())return true;
+    std::ifstream input(file,std::ios::binary);if(!input){std::cerr<<"Could not read documentation config: "<<file.string()<<'\n';return false;}
+    const std::string json{std::istreambuf_iterator<char>(input),{}};
+    if(const auto value=documentationJsonString(json,"projectName"))options.projectName=*value;
+    if(const auto value=documentationJsonString(json,"description"))options.description=*value;
+    if(const auto value=documentationJsonString(json,"version"))options.version=*value;
+    if(const auto value=documentationJsonString(json,"author"))options.author=*value;
+    if(const auto value=documentationJsonString(json,"homepage"))options.homepage=*value;
+    if(const auto value=documentationJsonString(json,"theme"))options.theme=*value;
+    if(const auto value=documentationJsonString(json,"outputDirectory"))options.outputDirectory=*value;
+    if(const auto value=documentationJsonString(json,"template"))options.templatePath=file.parent_path()/(*value);
+    if(const auto value=documentationJsonBool(json,"includePrivate"))options.includePrivate=*value;
+    if(const auto value=documentationJsonBool(json,"warnUndocumented"))options.warnUndocumented=*value;
+    if(const auto value=documentationJsonBool(json,"includeBuiltins"))options.includeBuiltins=*value;
+    if(const auto value=documentationJsonBool(json,"validateExamples"))options.validateExamples=*value;
+    const auto formats=documentationJsonArray(json,"formats");if(!formats.empty())options.formats=formats;
+    options.includedNamespaces=documentationJsonArray(json,"includeNamespaces");
+    options.navigation=documentationJsonArray(json,"navigation");
+    for(const auto& item:documentationJsonArray(json,"sourceDirectories"))options.sourceDirectories.emplace_back(item);
+    options.excludePatterns=documentationJsonArray(json,"exclude");
+    return true;
+}
+
+std::unique_ptr<wobble::Program> parseDocumentationSources(const std::filesystem::path& root,
+                                                            const std::vector<std::filesystem::path>& sources)
+{
+    auto program=std::make_unique<wobble::Program>(wobble::SourceLocation{root.string(),1,1});
+    for(const auto& file:sources)
+    {
+        std::ifstream input(file,std::ios::binary);
+        if(!input){std::cerr<<"Could not read source file: "<<file.string()<<'\n';return nullptr;}
+        const std::string source{std::istreambuf_iterator<char>(input),{}};
+        try
+        {
+            wobble::Lexer lexer(source,file.string());wobble::Parser parser(lexer.tokenize());auto parsed=parser.parse();
+            if(!parsed.successful())
+            {for(const auto& error:parsed.errors)emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"DOC_PARSE",error.description(),error.location());return nullptr;}
+            if(auto relative=std::filesystem::relative(file,root);!relative.empty())
+            {
+                auto module=std::make_unique<wobble::ModuleDeclaration>(wobble::SourceLocation{file.string(),1,1});
+                module->name=relative.replace_extension().generic_string();std::replace(module->name.begin(),module->name.end(),'/','.');module->filePath=file.string();
+                program->modules.push_back(std::move(module));
+            }
+            for(auto& declaration:parsed.program->declarations)program->declarations.push_back(std::move(declaration));
+        }
+        catch(const wobble::LexerError& error)
+        {emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"DOC_PARSE",error.description(),{error.filename(),error.line(),error.column()});return nullptr;}
+    }
+    return program;
+}
+
+int documentationCommand(int argc,char* argv[])
+{
+    int optionStart=2;std::string action="generate";
+    if(argc>2&&(std::string(argv[2])=="generate"||std::string(argv[2])=="check"||std::string(argv[2])=="serve"))action=argv[optionStart++];
+    if(action=="serve"){std::cerr<<"docs serve is not available; open docs/index.html in a browser for the offline preview.\n";return 2;}
+    std::filesystem::path input=".";std::filesystem::path configFile;bool inputSet=false,checkExamples=false;
+    bool formatExplicit=false,outputExplicit=false,templateExplicit=false,privateExplicit=false,builtinsExplicit=false,warnExplicit=false;
+    std::string cliFormat;std::filesystem::path cliOutput,cliTemplate;
+    wobble::docs::DocumentationOptions options;
+    for(int i=optionStart;i<argc;++i)
+    {
+        const std::string value=argv[i];
+        if(value=="--format"&&i+1<argc){cliFormat=argv[++i];options.formats={cliFormat};formatExplicit=true;}
+        else if((value=="-o"||value=="--output")&&i+1<argc){cliOutput=argv[++i];options.outputDirectory=cliOutput;outputExplicit=true;}
+        else if(value=="--config"&&i+1<argc)configFile=argv[++i];
+        else if(value=="--template"&&i+1<argc){cliTemplate=argv[++i];options.templatePath=cliTemplate;templateExplicit=true;}
+        else if(value=="--include-private"){options.includePrivate=true;privateExplicit=true;}
+        else if(value=="--builtins"){options.includeBuiltins=true;builtinsExplicit=true;}
+        else if(value=="--sdk"){options.includeBuiltins=true;builtinsExplicit=true;}
+        else if(value=="--warn-undocumented"){options.warnUndocumented=true;warnExplicit=true;}
+        else if(value=="--check-examples")checkExamples=true;
+        else if(!value.empty()&&value[0]=='-'){std::cerr<<"Unknown docs option: "<<value<<'\n';return 2;}
+        else if(!inputSet){input=value;inputSet=true;}
+        else return usage(argv[0]);
+    }
+    std::error_code ec;const auto absoluteInput=std::filesystem::absolute(input,ec);if(ec){std::cerr<<ec.message()<<'\n';return 1;}
+    std::filesystem::path root=std::filesystem::is_directory(absoluteInput)?absoluteInput:absoluteInput.parent_path();
+    if(!loadDocumentationConfiguration(root,configFile,options))return 1;
+    if(formatExplicit)options.formats={cliFormat};
+    if(outputExplicit)options.outputDirectory=cliOutput;
+    if(templateExplicit)options.templatePath=cliTemplate;
+    if(privateExplicit)options.includePrivate=true;
+    if(builtinsExplicit)options.includeBuiltins=true;
+    if(warnExplicit)options.warnUndocumented=true;
+    if(options.formats.empty()||std::any_of(options.formats.begin(),options.formats.end(),[](const auto& format){return format!="all"&&format!="markdown"&&format!="html";}))
+    {std::cerr<<"Documentation format must be markdown, html, or all.\n";return 2;}
+    checkExamples=checkExamples||options.validateExamples;
+    if(options.outputDirectory.is_relative())options.outputDirectory=root/options.outputDirectory;
+    if(!options.templatePath.empty()&&options.templatePath.is_relative())options.templatePath=root/options.templatePath;
+    std::unique_ptr<wobble::Program> program;
+    std::vector<std::filesystem::path> sourceFiles;
+    auto manifestPath=absoluteInput;
+    if(std::filesystem::is_directory(absoluteInput))
+    {
+        manifestPath=absoluteInput/"package.wbspkg";
+        if(!std::filesystem::is_regular_file(manifestPath))
+            for(const auto& entry:std::filesystem::directory_iterator(absoluteInput,ec))
+                if(entry.is_regular_file()&&entry.path().extension()==".wbspkg"){manifestPath=entry.path();break;}
+    }
+    const bool package=std::filesystem::is_regular_file(manifestPath)&&manifestPath.extension()==".wbspkg";
+    if(absoluteInput.extension()==".wbs"||package)
+    {
+        if(package)
+        {
+            std::ifstream manifest(manifestPath,std::ios::binary);const std::string text{std::istreambuf_iterator<char>(manifest),{}};
+            if(const auto name=documentationJsonString(text,"name");name&&options.projectName=="WobbleScript")options.projectName=*name;
+            if(const auto version=documentationJsonString(text,"version");version&&options.version.empty())options.version=*version;
+            if(const auto description=documentationJsonString(text,"description");description&&options.description.empty())options.description=*description;
+            if(const auto author=documentationJsonString(text,"author");author&&options.author.empty())options.author=*author;
+            if(const auto homepage=documentationJsonString(text,"documentation");homepage&&options.homepage.empty())options.homepage=*homepage;
+            const auto dependencies=documentationJsonObject(text,"dependencies");
+            if(!dependencies.empty()){options.description+="\n\nPackage dependencies: ";for(std::size_t i=0;i<dependencies.size();++i){if(i)options.description+=", ";options.description+=dependencies[i].first+" "+dependencies[i].second;}}
+            root=manifestPath.parent_path();std::vector<std::filesystem::path> roots;
+            for(auto directory:options.sourceDirectories)roots.push_back(directory.is_absolute()?directory:root/directory);
+            if(roots.empty()){const auto src=root/"src";roots.push_back(std::filesystem::is_directory(src)?src:root);}
+            for(const auto& sourceRoot:roots)
+                for(std::filesystem::recursive_directory_iterator it(sourceRoot,ec),end;it!=end&&!ec;it.increment(ec))
+                    if(it->is_regular_file()&&it->path().extension()==".wbs"&&!documentationPathExcluded(it->path(),root,options.excludePatterns))sourceFiles.push_back(it->path());
+            std::sort(sourceFiles.begin(),sourceFiles.end());
+            if(sourceFiles.empty()){std::cerr<<"Package contains no .wbs source files.\n";return 1;}
+            if(std::filesystem::is_regular_file(root/"README.md"))
+            {std::ifstream readme(root/"README.md",std::ios::binary);options.description+="\n\n"+std::string(std::istreambuf_iterator<char>(readme),{});}
+        }
+        else sourceFiles.push_back(absoluteInput);
+        program=parseDocumentationSources(root,sourceFiles);
+    }
+    else if(absoluteInput.extension()==".wbsproj"||std::filesystem::is_regular_file(root/"project.wbsproj")||std::filesystem::is_directory(absoluteInput))
+    {
+        wobble::ImportResolver resolver;auto loaded=resolver.load(absoluteInput,true);
+        for(const auto& diagnostic:loaded.diagnostics)emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,diagnostic);
+        if(!loaded.successful())return 1;
+        if(options.projectName=="WobbleScript")options.projectName=loaded.configuration.name;
+        if(options.version.empty())options.version=loaded.configuration.version;root=loaded.projectRoot;
+        program=std::move(loaded.program);
+    }
+    else {std::cerr<<"docs expects a .wbs source, project directory, .wbsproj, or package.wbspkg.\n";return 2;}
+    if(!program)return 1;
+    for(auto& directory:options.sourceDirectories)if(directory.is_relative())directory=root/directory;
+    if(options.projectName=="WobbleScript")options.projectName=root.filename().string();
+    wobble::docs::DocumentationGenerator generator;const auto model=generator.analyze(*program,options);
+    const auto diagnostics=generator.validate(model,options.warnUndocumented||action=="check");
+    for(const auto& diagnostic:diagnostics)
+    {
+        wobble::Diagnostic converted{diagnostic.code,diagnostic.message,diagnostic.location};
+        emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Warning,converted);
+    }
+    bool invalidExample=false;
+    if(checkExamples)
+    {
+        std::function<void(const std::vector<wobble::docs::DocumentationDeclaration>&)> validateExamples;
+        validateExamples=[&](const auto& declarations)
+        {
+            for(const auto& declaration:declarations)
+            {
+                for(std::size_t i=0;i<declaration.examples.size();++i)
+                {
+                    const std::string wrapped="namespace __DocumentationExample { void Example() {\n"+declaration.examples[i]+"\n} }";
+                    wobble::Lexer lexer(wrapped,"<documentation-example>");wobble::Parser parser(lexer.tokenize());auto parsed=parser.parse();
+                    if(!parsed.successful())
+                    {
+                        invalidExample=true;
+                        for(const auto& error:parsed.errors)emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,"DOC3001",error.description(),error.location());
+                        continue;
+                    }
+                    wobble::SemanticAnalyzer analyzer;const auto semantic=analyzer.analyze(*parsed.program);
+                    if(!semantic.successful())
+                    {
+                        invalidExample=true;
+                        for(const auto& error:semantic.errors)emitDiagnostic(std::cerr,wobble::DiagnosticSeverity::Error,error.code(),error.description(),error.location());
+                    }
+                }
+                validateExamples(declaration.children);
+            }
+        };
+        validateExamples(model.declarations);
+    }
+    if(action=="check")
+    {
+        std::cout<<"Documentation check: "<<diagnostics.size()<<" finding(s).\n";
+        return invalidExample||std::any_of(diagnostics.begin(),diagnostics.end(),[](const auto& d){return d.code=="DOC2001";})?1:0;
+    }
+    if(invalidExample)return 1;
+    try
+    {
+        const auto files=generator.generate(model,options);
+        for(const auto& file:files)std::cout<<"Generated "<<file.string()<<'\n';
+        std::cout<<"Documented declarations: ";
+        std::function<std::size_t(const std::vector<wobble::docs::DocumentationDeclaration>&)> count=[&](const auto& declarations){std::size_t n=0;for(const auto& item:declarations){++n;n+=count(item.children);}return n;};
+        std::cout<<count(model.declarations)<<"\n";
+    }
+    catch(const std::exception& error){std::cerr<<"Documentation generation failed: "<<error.what()<<'\n';return 1;}
+    return 0;
+}
+
 int debugProgram(const std::filesystem::path& path)
 {
     wobble::Bytecode bytecode;std::string defaultSource;
@@ -365,6 +621,7 @@ int main(const int argc,char* argv[])
             }
         }
         if(argc>=2&&std::string(argv[1])=="doctor")return argc==2?doctor(argv[0]):usage(argv[0]);
+        if(argc>=2&&std::string(argv[1])=="docs")return documentationCommand(argc,argv);
         if(argc>=3&&std::string(argv[1])=="new")
         {
             std::string selected="console";

@@ -1,5 +1,11 @@
 # Changelog
 
+## 26.0.6
+
+- Added the AST-based documentation generator with `///` comments, Markdown, and offline searchable HTML output.
+- Added `wobble docs generate` and `wobble docs check`, package and built-in API documentation, and optional non-executing example validation.
+- Added VS Code commands to generate, preview, and check documentation, plus a declaration documentation-comment quick fix.
+
 ## 26.0.5
 
 - Added the opt-in WVM runtime profiler and profiling commands.

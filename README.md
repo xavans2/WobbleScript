@@ -5,31 +5,13 @@ The project includes a native C++20 compiler, a bytecode format and virtual
 machine, a package manager, a command-line debugger, and editor support for
 Visual Studio Code and Cursor.
 
-The current version is **26.0.5**, using the `year.major.minor` scheme: 2026,
-major version 0, minor release 5. WobbleScript is under active development, so
+The current version is **26.0.6**, using the `year.major.minor` scheme: 2026,
+major version 0, minor release 6. WobbleScript is under active development, so
 language and tool behavior may change between releases.
 
 ## Download the SDK
 
-The 26.0.5 SDKs and VS Code package are built by
-[GitHub Actions run 46275164904](https://github.com/xavans2/WobbleScript/actions/runs/46275164904).
-Download the platform package you need:
-
-| Platform | Package |
-| --- | --- |
-| Windows x64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46275164904/artifacts/15315703313) |
-| Windows ARM64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46275164904/artifacts/15315633766) |
-| macOS Intel (x86-64) | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46275164904/artifacts/15315324953) |
-| macOS Apple silicon (ARM64) | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46275164904/artifacts/15315059139) |
-| Linux x64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46275164904/artifacts/15315668467) |
-| Linux ARM64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46275164904/artifacts/15316085434) |
-| VS Code / Cursor | [VSIX package](https://github.com/xavans2/WobbleScript/actions/runs/46275164904/artifacts/15315234936) |
-
-Artifacts are retained for 90 days. Windows x64 built and packaged successfully,
-but its CI test step reports a failure in the `ModuleTests` executable
-(exit code `0xc0000409`). The other jobs that ran tests passed; the Windows ARM64
-job builds and packages the SDK without running tests.
-Permanent GitHub Release downloads are not available yet.
+The 26.0.6 SDKs and VS Code package are built by the [cross-platform workflow](https://github.com/xavans2/WobbleScript/actions/workflows/ci.yml). Open its latest run to download platform artifacts and checksums. Artifacts are retained for 90 days; permanent GitHub Release downloads are not available yet.
 
 For extraction, PATH setup, and platform notes, see the
 [SDK quick start](Documentation/QUICKSTART.md).
@@ -78,6 +60,12 @@ wobble build Examples/MultiFileProject/ --release
 See the [VM guide](VM/README.md), [bytecode format](Compiler/Bytecode/WBC_FORMAT.md),
 [debugger guide](VM/Debugger/README.md), and
 [optimizer guide](Compiler/Optimizer/README.md) for implementation details.
+
+Generate searchable Markdown and offline HTML documentation with
+`wobble docs generate . --format all`; inspect comments and references with
+`wobble docs check .`. See the
+[documentation generator guide](Documentation/GENERATOR.md) for tags,
+configuration, package and built-in API docs, examples, and templates.
 
 The WVM also has an internal C++ worker scheduler for concurrent execution of
 independent VM contexts over shared immutable bytecode. Each context owns its
@@ -155,8 +143,9 @@ for report fields, overhead, and scheduler metrics.
 ## VS Code and Cursor
 
 The VS Code extension provides `.wbs` syntax highlighting, snippets, IntelliSense,
-compiler diagnostics, project support, SDK selection, and commands for running,
-checking, compiling, building, debugging, and package management. It also
+compiler diagnostics, project support, SDK selection, documentation generation
+and preview, and commands for running, checking, compiling, building, debugging,
+and package management. It also
 contributes a WobbleScript file icon theme.
 
 The extension was packaged by [GitHub Actions](https://github.com/xavans2/WobbleScript/actions/runs/46275164904):
