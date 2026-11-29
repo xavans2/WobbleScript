@@ -11,10 +11,25 @@ language and tool behavior may change between releases.
 
 ## Download the SDK
 
-The 26.0.5 SDKs and VS Code package are built by the cross-platform workflow.
-Open the [latest GitHub Actions run](https://github.com/xavans2/WobbleScript/actions/workflows/ci.yml)
-to download its platform artifacts and SHA-256 checksums. Artifacts are retained
-for 90 days; permanent GitHub Release downloads are not available yet.
+The 26.0.5 SDKs and VS Code package are built by
+[GitHub Actions run 46275164904](https://github.com/xavans2/WobbleScript/actions/runs/46275164904).
+Download the platform package you need:
+
+| Platform | Package |
+| --- | --- |
+| Windows x64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46275164904/artifacts/15315703313) |
+| Windows ARM64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46275164904/artifacts/15315633766) |
+| macOS Intel (x86-64) | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46275164904/artifacts/15315324953) |
+| macOS Apple silicon (ARM64) | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46275164904/artifacts/15315059139) |
+| Linux x64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46275164904/artifacts/15315668467) |
+| Linux ARM64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46275164904/artifacts/15316085434) |
+| VS Code / Cursor | [VSIX package](https://github.com/xavans2/WobbleScript/actions/runs/46275164904/artifacts/15315234936) |
+
+Artifacts are retained for 90 days. Windows x64 built and packaged successfully,
+but its CI test step reports a failure in the `ModuleTests` executable
+(exit code `0xc0000409`). The other jobs that ran tests passed; the Windows ARM64
+job builds and packages the SDK without running tests.
+Permanent GitHub Release downloads are not available yet.
 
 For extraction, PATH setup, and platform notes, see the
 [SDK quick start](Documentation/QUICKSTART.md).
@@ -144,8 +159,8 @@ compiler diagnostics, project support, SDK selection, and commands for running,
 checking, compiling, building, debugging, and package management. It also
 contributes a WobbleScript file icon theme.
 
-The extension was packaged by [GitHub Actions](https://github.com/xavans2/WobbleScript/actions/runs/46258120611):
-[download the VSIX](https://github.com/xavans2/WobbleScript/actions/runs/46258120611/artifacts/15309320446),
+The extension was packaged by [GitHub Actions](https://github.com/xavans2/WobbleScript/actions/runs/46275164904):
+[download the VSIX](https://github.com/xavans2/WobbleScript/actions/runs/46275164904/artifacts/15315234936),
 then install it using **Extensions: Install from VSIX...**. It is not currently
 published on the Visual Studio Marketplace. For local development, open
 [`EditorSupport/vscode`](EditorSupport/vscode/README.md) in VS Code, run `npm ci`,
