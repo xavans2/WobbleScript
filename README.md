@@ -5,29 +5,30 @@ The project includes a native C++20 compiler, a bytecode format and virtual
 machine, a package manager, a command-line debugger, and editor support for
 Visual Studio Code and Cursor.
 
-The current version is **26.0.6**, using the `year.major.minor` scheme: 2026,
-major version 0, minor release 6. WobbleScript is under active development, so
+The current version is **26.0.7**, using the `year.major.minor` scheme: 2026,
+major version 0, minor release 7. WobbleScript is under active development, so
 language and tool behavior may change between releases.
 
 ## Download the SDK
 
-The 26.0.6 SDKs and VS Code package are available from
-[GitHub Actions run 46279505322](https://github.com/xavans2/WobbleScript/actions/runs/46279505322):
+The cross-platform GitHub Actions workflow is configured to build 26.0.7 SDKs
+and the VS Code package. After this branch is pushed and its workflow succeeds,
+download the artifacts from that run:
 
 | Platform | Package |
 | --- | --- |
-| Windows x64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46279505322/artifacts/15317199226) |
-| Windows ARM64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46279505322/artifacts/15317392488) |
-| macOS Intel (x86-64) | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46279505322/artifacts/15317725922) |
-| macOS Apple silicon (ARM64) | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46279505322/artifacts/15317751273) |
-| Linux x64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46279505322/artifacts/15317835432) |
-| Linux ARM64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/runs/46279505322/artifacts/15317711426) |
-| VS Code / Cursor | [VSIX package](https://github.com/xavans2/WobbleScript/actions/runs/46279505322/artifacts/15317407200) |
+| Windows x64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/workflows/ci.yml) |
+| Windows ARM64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/workflows/ci.yml) |
+| macOS Intel (x86-64) | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/workflows/ci.yml) |
+| macOS Apple silicon (ARM64) | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/workflows/ci.yml) |
+| Linux x64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/workflows/ci.yml) |
+| Linux ARM64 | [SDK artifact](https://github.com/xavans2/WobbleScript/actions/workflows/ci.yml) |
+| VS Code / Cursor | [VSIX package](https://github.com/xavans2/WobbleScript/actions/workflows/ci.yml) |
 
 Artifacts are retained for 90 days; permanent GitHub Release downloads are not
-available yet. Windows x64 compiled and packaged successfully, but its test job
-still crashes in `ModuleTests` with exit code `0xc0000409`. All other jobs that
-ran tests passed; Windows ARM64 is built without running tests.
+configured. The CI matrix runs tests on Linux x64/ARM64, macOS Intel/ARM64, and
+Windows x64. Windows ARM64 is built and packaged without executing tests on the
+x64 Windows runner.
 
 For extraction, PATH setup, and platform notes, see the
 [SDK quick start](Documentation/QUICKSTART.md).
@@ -71,6 +72,8 @@ wobble compile Examples/hello.wbs -o hello.wbc
 wobble disassemble hello.wbc
 wobble debug Examples/Debugger/main.wbs
 wobble build Examples/MultiFileProject/ --release
+wobble format Examples/hello.wbs
+wobble format --check .
 ```
 
 See the [VM guide](VM/README.md), [bytecode format](Compiler/Bytecode/WBC_FORMAT.md),
@@ -82,6 +85,13 @@ Generate searchable Markdown and offline HTML documentation with
 `wobble docs check .`. See the
 [documentation generator guide](Documentation/GENERATOR.md) for tags,
 configuration, package and built-in API docs, examples, and templates.
+
+Format source files in place with `wobble format file.wbs` or a project tree
+with `wobble format .`; use `--check`, `--diff`, and `--stdout` for CI and
+previews. Formatter options are configured per project in
+`.wobbleformat.json`. The [formatter guide](Documentation/FORMATTER.md)
+documents options and VS Code Format Document, Format Selection, and Format on
+Save integration.
 
 The WVM also has an internal C++ worker scheduler for concurrent execution of
 independent VM contexts over shared immutable bytecode. Each context owns its
@@ -159,21 +169,24 @@ for report fields, overhead, and scheduler metrics.
 ## VS Code and Cursor
 
 The VS Code extension provides `.wbs` syntax highlighting, snippets, IntelliSense,
-compiler diagnostics, project support, SDK selection, documentation generation
-and preview, and commands for running, checking, compiling, building, debugging,
-and package management. It also
-contributes a WobbleScript file icon theme.
+compiler diagnostics, formatter-backed Format Document and Format Selection,
+project support, SDK selection, documentation generation and preview, and
+commands for running, checking, compiling, building, debugging, and package
+management. It also contributes a WobbleScript file icon theme.
 
-The extension was packaged by [GitHub Actions](https://github.com/xavans2/WobbleScript/actions/runs/46279505322):
-[download the VSIX](https://github.com/xavans2/WobbleScript/actions/runs/46279505322/artifacts/15317407200),
+The extension is packaged by [GitHub Actions](https://github.com/xavans2/WobbleScript/actions/workflows/ci.yml):
+download the VSIX artifact from the latest successful run,
 then install it using **Extensions: Install from VSIX...**. It is not currently
 published on the Visual Studio Marketplace. For local development, open
 [`EditorSupport/vscode`](EditorSupport/vscode/README.md) in VS Code, run `npm ci`,
 and press **F5** to launch the Extension Development Host.
 
-The debugger is the existing interactive CLI debugger; VS Code breakpoints,
-call-stack, and variable panels are not connected. The editor's Format Document
-action only reindents braces and does not reflow code.
+Format on Save works when enabled with VS Code's standard `editor.formatOnSave`
+setting. Project formatting settings can be placed in `.wobbleformat.json`.
+The underlying language features use VS Code providers backed by the compiler
+CLI and a workspace symbol scanner; a standalone JSON-RPC LSP server is not
+currently shipped. The debugger remains the interactive CLI debugger, so VS Code
+breakpoints, call-stack, and variable panels are not connected.
 
 ## Package manager
 
@@ -232,5 +245,6 @@ cross-toolchain requirements, and platform-specific notes are documented in
   macOS notarization are not configured.
 - The compiler and WVM ship as one executable; there are no standalone runtime
   libraries or native `.exe`/`.app` application bundler.
-- The CLI `wobble format` command and VS Code Debug Adapter Protocol support are
-  not implemented.
+- VS Code uses native extension providers rather than a standalone LSP process;
+  cross-file compiler diagnostics and editor protocol cancellation are limited.
+- VS Code Debug Adapter Protocol support is not implemented.

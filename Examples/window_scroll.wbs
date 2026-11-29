@@ -19,10 +19,12 @@ namespace Main
         {
             if (Wm.isAvailable)
             {
-                Wm.Open(1280, 720).Mode<Windowed>();
+                Wm.Open(1280, 720).Mode < Windowed > ();
                 UI.OnScroll(OnScroll);
-                Wm.OnQuit() { OnQuit(); }
-
+                Wm.OnQuit()
+                {
+                    OnQuit();
+                }
                 while (Wm.isOpen)
                 {
                     InputManager.Update();

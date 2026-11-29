@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/version.txt" WOBBLESCRIPT_VERSION LIMIT_COUNT 1)
 if(NOT WOBBLESCRIPT_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
-    message(FATAL_ERROR "VERSION must contain a semantic version such as 26.0.6")
+    message(FATAL_ERROR "VERSION must contain a semantic version such as 26.0.7")
 endif()
 project(WobbleScript VERSION "${WOBBLESCRIPT_VERSION}" LANGUAGES CXX)
 
@@ -39,13 +39,15 @@ install(FILES README.md Documentation/QUICKSTART.md Documentation/PLATFORMS.md D
     VM/README.md VM/Debugger/README.md VM/CONCURRENCY.md Compiler/Optimizer/README.md
     DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript/docs")
 install(FILES Documentation/wbsdoc.example.json DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript/docs")
+install(FILES Documentation/FORMATTER.md Documentation/wobbleformat.example.json Documentation/wobbleformat.schema.json
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript/docs")
 install(FILES VM/Profiler/README.md DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript/docs/profiler")
 install(FILES EditorSupport/vscode/README.md DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript/docs/vscode")
 install(FILES cmake/version.txt DESTINATION . RENAME version.txt)
 install(FILES SDK/README.md DESTINATION .)
 
 set(CPACK_PACKAGE_NAME "WobbleScript-SDK")
-set(CPACK_PACKAGE_VENDOR "WobbleLabs")
+set(CPACK_PACKAGE_VENDOR "Wobblabs")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "WobbleScript compiler, WVM runtime, templates, examples, and documentation")
 set(CPACK_PACKAGE_INSTALL_DIRECTORY "WobbleScript-SDK")

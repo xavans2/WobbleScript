@@ -1,0 +1,13 @@
+{
+  "indentStyle": "spaces",
+  "indentWidth": 4,
+  "braceStyle": "Allman",
+  "maxLineLength": 120,
+  "wrapLines": false,
+  "spaceAroundOperators": true,
+  "spaceAfterComma": true,
+  "spaceInsideParentheses": false,
+  "blankLineBetweenDeclarations": true,
+  "sortImports": false,
+  "finalNewline": true
+}

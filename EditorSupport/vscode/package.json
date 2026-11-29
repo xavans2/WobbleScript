@@ -2,7 +2,7 @@
   "name": "wobblescript",
   "displayName": "WobbleScript Essentials",
   "description": "WobbleScript language support, diagnostics, SDK tools, and project commands.",
-  "version": "26.0.6",
+  "version": "26.0.7",
   "publisher": "Wobblabs",
   "license": "UNLICENSED",
   "repository": {
@@ -26,6 +26,7 @@
   "scripts": {
     "compile": "tsc -p .",
     "typecheck": "tsc -p . --noEmit",
+    "test": "node --check extension.js && node --check out/extension.js",
     "package": "vsce package --no-dependencies"
   },
   "devDependencies": {
@@ -81,6 +82,10 @@
       {
         "fileMatch": "*.wbspkg",
         "url": "./schemas/wbspkg.schema.json"
+      },
+      {
+        "fileMatch": [".wobbleformat.json", "wobbleformat.json"],
+        "url": "./schemas/wobbleformat.schema.json"
       }
     ],
     "commands": [
@@ -99,6 +104,14 @@
       {
         "command": "wobblescript.checkFile",
         "title": "WobbleScript: Check File"
+      },
+      {
+        "command": "wobblescript.formatDocument",
+        "title": "WobbleScript: Format Document"
+      },
+      {
+        "command": "wobblescript.formatWorkspace",
+        "title": "WobbleScript: Format Workspace"
       },
       {
         "command": "wobblescript.createProject",
@@ -218,6 +231,12 @@
         "wobblescript.enableAutocomplete": {
           "type": "boolean",
           "default": true
+        },
+        "wobblescript.format.braceStyle": {
+          "type": "string",
+          "enum": ["Allman", "K&R"],
+          "default": "Allman",
+          "description": "Brace placement used by the WobbleScript formatter when no project config overrides it."
         },
         "wobblescript.enableDebugging": {
           "type": "boolean",

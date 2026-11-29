@@ -13,7 +13,6 @@ namespace Main
                 }
                 total += index;
             }
-
             int countdown = 3;
             while (countdown > 0)
             {

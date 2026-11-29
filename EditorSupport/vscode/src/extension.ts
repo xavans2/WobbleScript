@@ -1,10 +1,11 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 
 type JsonDiagnostic = { severity: 'error' | 'warning' | 'information'; file: string; line: number; column: number; message: string; code: string };
 const diagnostics = vscode.languages.createDiagnosticCollection('wobblescript');
+const diagnosticUrisBySource = new Map<string, Set<string>>();
 let activeContext: vscode.ExtensionContext;
 
 function setting<T>(key: string, fallback: T): T {
@@ -42,7 +43,27 @@ function resolveExecutable(kind: 'compiler' | 'runtime' = 'compiler'): string | 
 }
 async function requireSdk(): Promise<string | undefined> {
   const exe = resolveExecutable();
-  if (exe) return exe;
+  if (exe) {
+    const result = await execute(exe, ['--version']);
+    const match = result.stdout.match(/WobbleScript\s+(\d+)\.(\d+)\.(\d+)/);
+    if (match) {
+      const installed = match.slice(1).map(Number);
+      const minimum = [26, 0, 7];
+      const tooOld = installed.some((part, index) => part !== minimum[index] && part < minimum[index] &&
+        installed.slice(0, index).every((prior, priorIndex) => prior === minimum[priorIndex]));
+      if (tooOld) {
+        const action = await vscode.window.showErrorMessage(
+          `WobbleScript SDK 26.0.7 or newer is required; found ${match[0]}. Select the 26.0.7 SDK to use formatter and language features.`,
+          'Select SDK'
+        );
+        if (action) await vscode.commands.executeCommand('wobblescript.selectSdk');
+        return undefined;
+      }
+      return exe;
+    }
+    vscode.window.showErrorMessage('The configured compiler did not report a WobbleScript version. Select a supported SDK.');
+    return undefined;
+  }
   const choice = await vscode.window.showErrorMessage('WobbleScript SDK was not found. Select an installed SDK or open the download page.', 'Locate SDK', 'Install SDK');
   if (choice === 'Locate SDK') await vscode.commands.executeCommand('wobblescript.locateSdk');
   if (choice === 'Install SDK') await vscode.commands.executeCommand('wobblescript.installSdk');
@@ -54,13 +75,28 @@ function execute(exe: string, args: string[], cwd?: string): Promise<{ stdout: s
     resolve({ stdout: String(stdout), stderr: String(stderr), code });
   }));
 }
+function formatText(exe: string, text: string, cwd: string, options: vscode.FormattingOptions, baseIndent = 0): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const args = ['format', '--stdin', '--indent-style', options.insertSpaces ? 'spaces' : 'tabs',
+      '--indent-width', String(options.tabSize), '--base-indent', String(baseIndent),
+      '--brace-style', setting<string>('format.braceStyle', 'Allman') === 'K&R' ? 'kr' : 'allman'];
+    const process = spawn(exe, args, { cwd, windowsHide: true });
+    let stdout = '', stderr = '';
+    process.stdout.setEncoding('utf8'); process.stderr.setEncoding('utf8');
+    process.stdout.on('data', chunk => stdout += chunk);
+    process.stderr.on('data', chunk => stderr += chunk);
+    process.on('error', reject);
+    process.on('close', code => code === 0 ? resolve(stdout) : reject(new Error(stderr || `Formatter exited with code ${code}.`)));
+    process.stdin.end(text);
+  });
+}
 function targetFile(): vscode.TextDocument | undefined {
   const editor = vscode.window.activeTextEditor;
   if (!editor || editor.document.languageId !== 'wobblescript') { void vscode.window.showWarningMessage('Open a .wbs file first.'); return undefined; }
   return editor.document;
 }
-function parseDiagnostics(output: string, fallback: vscode.Uri): vscode.Diagnostic[] {
-  const result: vscode.Diagnostic[] = [];
+function parseDiagnostics(output: string, fallback: vscode.Uri): Map<string, { uri: vscode.Uri; items: vscode.Diagnostic[] }> {
+  const result = new Map<string, { uri: vscode.Uri; items: vscode.Diagnostic[] }>();
   for (const line of output.split(/\r?\n/)) {
     if (!line.startsWith('{')) continue;
     try {
@@ -73,19 +109,63 @@ function parseDiagnostics(output: string, fallback: vscode.Uri): vscode.Diagnost
       item.code = d.code;
       item.source = 'WobbleScript';
       (item as vscode.Diagnostic & { targetUri?: vscode.Uri }).targetUri = uri;
-      if (uri.toString() === fallback.toString()) result.push(item);
-      else diagnostics.set(uri, [...(diagnostics.get(uri) || []), item]);
+      const key = uri.toString();
+      if (!result.has(key)) result.set(key, { uri, items: [] });
+      result.get(key)!.items.push(item);
     } catch { /* Ignore non-JSON compiler output. */ }
   }
+  if (!result.has(fallback.toString())) result.set(fallback.toString(), { uri: fallback, items: [] });
   return result;
 }
-async function checkDocument(document: vscode.TextDocument): Promise<boolean> {
+function syntaxDiagnostics(document: vscode.TextDocument): vscode.Diagnostic[] {
+  const source = document.getText();
+  const stack: Array<{ character: string; offset: number }> = [];
+  const result: vscode.Diagnostic[] = [];
+  let quote = '', quoteOffset = -1, escaped = false, lineComment = false, blockComment = false, blockOffset = -1;
+  const report = (offset: number, message: string): void => {
+    const start = document.positionAt(Math.max(0, offset));
+    const diagnostic = new vscode.Diagnostic(new vscode.Range(start, start.translate(0, 1)), message, vscode.DiagnosticSeverity.Error);
+    diagnostic.source = 'WobbleScript (live syntax)';
+    result.push(diagnostic);
+  };
+  const pairs: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i], next = source[i + 1];
+    if (lineComment) { if (c === '\n') lineComment = false; continue; }
+    if (blockComment) { if (c === '*' && next === '/') { blockComment = false; i++; } continue; }
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (c === '\\') escaped = true;
+      else if (c === quote) quote = '';
+      else if (c === '\n' || c === '\r') { report(quoteOffset, 'Unterminated string or character literal.'); quote = ''; }
+      continue;
+    }
+    if (c === '/' && next === '/') { lineComment = true; i++; continue; }
+    if (c === '/' && next === '*') { blockComment = true; blockOffset = i; i++; continue; }
+    if (c === '"' || c === "'") { quote = c; quoteOffset = i; continue; }
+    if (c === '(' || c === '[' || c === '{') stack.push({ character: c, offset: i });
+    else if (pairs[c]) {
+      const open = stack.pop();
+      if (!open || open.character !== pairs[c]) report(i, `Unexpected '${c}' without a matching '${pairs[c]}'.`);
+    }
+  }
+  if (quote) report(quoteOffset, 'Unterminated string or character literal.');
+  if (blockComment) report(blockOffset, 'Unterminated block comment.');
+  for (const open of stack.reverse()) report(open.offset, `Missing closing '${open.character === '(' ? ')' : open.character === '[' ? ']' : '}'}'.`);
+  return result;
+}
+async function checkDocument(document: vscode.TextDocument, expectedVersion = document.version): Promise<boolean> {
   if (!setting('enableDiagnostics', true) || document.languageId !== 'wobblescript' || document.isUntitled) return true;
   const exe = await requireSdk();
   if (!exe) return false;
   const result = await execute(exe, ['check', document.uri.fsPath, '--json'], vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath);
+  if (document.version !== expectedVersion) return false;
   const parsed = parseDiagnostics(result.stderr + '\n' + result.stdout, document.uri);
-  diagnostics.set(document.uri, parsed);
+  const sourceKey = document.uri.toString();
+  for (const oldUri of diagnosticUrisBySource.get(sourceKey) || [])
+    if (!parsed.has(oldUri)) { const uri = vscode.Uri.parse(oldUri); diagnostics.delete(uri); }
+  for (const { uri, items } of parsed.values()) diagnostics.set(uri, items);
+  diagnosticUrisBySource.set(sourceKey, new Set(parsed.keys()));
   return result.code === 0;
 }
 function terminal(name: string, cwd: string): vscode.Terminal {
@@ -120,9 +200,73 @@ export function activate(context: vscode.ExtensionContext): void {
   if (setting('enableAutocomplete', true)) {
     try { require('../extension.js').activate(context); } catch { /* Syntax highlighting remains active if the provider cannot load. */ }
   }
-  context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(document => { void checkDocument(document); }));
-  context.subscriptions.push(vscode.workspace.onDidSaveTextDocument(document => { void checkDocument(document); }));
-  context.subscriptions.push(vscode.workspace.onDidCloseTextDocument(document => diagnostics.delete(document.uri)));
+  const pendingChecks = new Map<string, NodeJS.Timeout>();
+  const checkVersions = new Map<string, number>();
+  const scheduleCheck = (document: vscode.TextDocument, delay: number): void => {
+    if (document.languageId !== 'wobblescript' || document.isUntitled) return;
+    const key = document.uri.toString();
+    const prior = pendingChecks.get(key); if (prior) clearTimeout(prior);
+    const version = document.version; checkVersions.set(key, version);
+    pendingChecks.set(key, setTimeout(() => {
+      pendingChecks.delete(key);
+      if (checkVersions.get(key) !== version || document.version !== version) return;
+      if (document.isDirty) { diagnostics.set(document.uri, syntaxDiagnostics(document)); return; }
+      void checkDocument(document, version);
+    }, delay));
+  };
+  context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(document => scheduleCheck(document, 0)));
+  context.subscriptions.push(vscode.workspace.onDidChangeTextDocument(event => scheduleCheck(event.document, 250)));
+  context.subscriptions.push(vscode.workspace.onDidSaveTextDocument(document => scheduleCheck(document, 0)));
+  context.subscriptions.push(vscode.workspace.onDidCloseTextDocument(document => {
+    const key = document.uri.toString();
+    const timer = pendingChecks.get(key); if (timer) clearTimeout(timer);
+    pendingChecks.delete(key); checkVersions.delete(key); diagnostics.delete(document.uri);
+    for (const target of diagnosticUrisBySource.get(key) || []) diagnostics.delete(vscode.Uri.parse(target));
+    diagnosticUrisBySource.delete(key);
+  }));
+  context.subscriptions.push({ dispose: () => { for (const timer of pendingChecks.values()) clearTimeout(timer); pendingChecks.clear(); } });
+
+  const formatDocument = async (document: vscode.TextDocument, range?: vscode.Range, formatting?: vscode.FormattingOptions): Promise<vscode.TextEdit[]> => {
+    const exe = await requireSdk(); if (!exe) return [];
+    const targetRange = range || new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length));
+    const text = document.getText(targetRange);
+    const linePrefix = document.lineAt(targetRange.start.line).text.slice(0, targetRange.start.character);
+    const indentation = linePrefix.match(/^[\t ]*/)?.[0] || '';
+    const insertSpaces = formatting?.insertSpaces ?? setting('format.insertSpaces', true);
+    const tabSize = formatting?.tabSize ?? setting('format.indentWidth', 4);
+    const indentUnit = insertSpaces ? ' '.repeat(tabSize) : '\t';
+    const baseIndent = indentation.startsWith('\t') ? indentation.length : Math.floor(indentation.length / Math.max(1, tabSize));
+    const cwd = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath || path.dirname(document.uri.fsPath);
+    try {
+      const output = await formatText(exe, text, cwd, { insertSpaces, tabSize }, baseIndent);
+      const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+      const normalized = eol === '\n' ? output : output.replace(/\r?\n/g, eol);
+      return normalized === text ? [] : [vscode.TextEdit.replace(targetRange, normalized)];
+    } catch (error) {
+      const channel = vscode.window.createOutputChannel('WobbleScript Formatter');
+      channel.appendLine(String(error)); channel.show(true);
+      return [];
+    }
+  };
+  context.subscriptions.push(vscode.languages.registerDocumentFormattingEditProvider(
+    { language: 'wobblescript', scheme: 'file' },
+    { provideDocumentFormattingEdits: (document, options) => formatDocument(document, undefined, options) }
+  ));
+  context.subscriptions.push(vscode.languages.registerDocumentRangeFormattingEditProvider(
+    { language: 'wobblescript', scheme: 'file' },
+    { provideDocumentRangeFormattingEdits: (document, range, options) => formatDocument(document, range, options) }
+  ));
+  addCommand(context, 'wobblescript.formatDocument', async () => {
+    const document = targetFile(); if (document) await vscode.commands.executeCommand('editor.action.formatDocument');
+  });
+  addCommand(context, 'wobblescript.formatWorkspace', async () => {
+    const folder = vscode.workspace.workspaceFolders?.[0]; if (!folder) { vscode.window.showWarningMessage('Open a WobbleScript workspace first.'); return; }
+    const exe = await requireSdk(); if (!exe) return;
+    const result = await execute(exe, ['format', '--write', folder.uri.fsPath], folder.uri.fsPath);
+    const channel = vscode.window.createOutputChannel('WobbleScript Formatter');
+    channel.clear(); if (result.stdout) channel.append(result.stdout); if (result.stderr) channel.append(result.stderr); channel.show(true);
+    if (result.code !== 0) vscode.window.showErrorMessage('WobbleScript workspace formatting failed. See the formatter output.');
+  });
 
   addCommand(context, 'wobblescript.runFile', async () => {
     const doc = targetFile(); if (!doc || !await doc.save()) return;

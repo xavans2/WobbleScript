@@ -61,12 +61,17 @@ function maskedSource(document) {
 
 function scanDocument(document) {
   const source = maskedSource(document);
+  const rawSource = document.getText();
   const classes = new Map();
   const functions = new Map();
   const variables = new Map();
   const namespaces = new Map([...source.matchAll(/\bnamespace\s+([A-Za-z_]\w*)/g)].map((match) => [match[1], {
-    classes: new Map(), functions: new Map(), variables: new Map()
+    classes: new Map(), functions: new Map(), variables: new Map(), location: new vscode.Location(document.uri, document.positionAt(match.index))
   }]));
+  const documentationAt = (offset) => {
+    const match = rawSource.slice(0, offset).match(/(?:^|\n)(\s*\/\/\/[^\n]*(?:\n\s*\/\/\/[^\n]*)*)\s*$/);
+    return match ? match[1].split(/\r?\n/).map((line) => line.replace(/^\s*\/\/\/?\s?/, '')).join('\n').trim() : '';
+  };
 
   const classPattern = /\b(?:(public|private)\s+)?class\s+([A-Za-z_]\w*)\s*\{/g;
   for (const match of source.matchAll(classPattern)) {
@@ -88,13 +93,13 @@ function scanDocument(document) {
         parameters: params, kind: params ? 'method' : 'field'
       });
     }
-    classes.set(match[2], { name: match[2], access: match[1] || 'private', members });
+    classes.set(match[2], { name: match[2], access: match[1] || 'private', members, documentation: documentationAt(match.index), location: new vscode.Location(document.uri, document.positionAt(match.index)) });
   }
 
   const functionPattern = /\b(?:(public|private)\s+)?(void|int|float|double|bool|string|char|[A-Za-z_]\w*(?:\[\])?)\s+([A-Za-z_]\w*)\s*\(([^()]*)\)\s*\{/g;
   for (const match of source.matchAll(functionPattern)) {
     functions.set(match[3], {
-      name: match[3], returnType: match[2], access: match[1] || 'private', parameters: parseParameters(match[4])
+      name: match[3], returnType: match[2], access: match[1] || 'private', parameters: parseParameters(match[4]), documentation: documentationAt(match.index), location: new vscode.Location(document.uri, document.positionAt(match.index))
     });
   }
 
@@ -103,7 +108,7 @@ function scanDocument(document) {
     if (match[3] === 'void') continue;
     const lineTail = source.slice(match.index + match[0].length).match(/^\s*(.)/);
     if (lineTail && lineTail[1] === '(') continue;
-    variables.set(match[4], { name: match[4], type: match[3], constant: Boolean(match[2]), access: match[1] || 'private' });
+    variables.set(match[4], { name: match[4], type: match[3], constant: Boolean(match[2]), access: match[1] || 'private', documentation: documentationAt(match.index), location: new vscode.Location(document.uri, document.positionAt(match.index)) });
   }
 
   for (const symbols of namespaces.values()) {
@@ -119,7 +124,7 @@ function mergeSymbols(target, incoming) {
   for (const [name, value] of incoming.functions) if (value.access === 'public' && !target.functions.has(name)) target.functions.set(name, value);
   for (const [name, value] of incoming.variables) if (value.access === 'public' && !target.variables.has(name)) target.variables.set(name, value);
   for (const [namespace, source] of incoming.namespaces || []) {
-    if (!target.namespaces.has(namespace)) target.namespaces.set(namespace, {classes:new Map(),functions:new Map(),variables:new Map()});
+    if (!target.namespaces.has(namespace)) target.namespaces.set(namespace, {classes:new Map(),functions:new Map(),variables:new Map(),location:source.location});
     const destination = target.namespaces.get(namespace);
     for (const [name, value] of source.classes) if (value.access === 'public' && !destination.classes.has(name)) destination.classes.set(name, value);
     for (const [name, value] of source.functions) if (value.access === 'public' && !destination.functions.has(name)) destination.functions.set(name, value);
@@ -304,9 +309,37 @@ async function findSymbolLocations(document, name, references = false) {
   return locations;
 }
 
+function activeCallContext(source) {
+  const stack = [];
+  let quote = '', escaped = false, lineComment = false, blockComment = false;
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i], next = source[i + 1];
+    if (lineComment) { if (c === '\n') lineComment = false; continue; }
+    if (blockComment) { if (c === '*' && next === '/') { blockComment = false; i++; } continue; }
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (c === '\\') escaped = true;
+      else if (c === quote) quote = '';
+      continue;
+    }
+    if (c === '/' && next === '/') { lineComment = true; i++; continue; }
+    if (c === '/' && next === '*') { blockComment = true; i++; continue; }
+    if (c === '"' || c === "'") { quote = c; continue; }
+    if (c === '(') {
+      const prefix = source.slice(0, i);
+      const match = prefix.match(/(?:(\b[A-Za-z_]\w*)\s*\.\s*)?([A-Za-z_]\w*)\s*$/);
+      const name = match?.[2] || '';
+      const receiver = match?.[1] || '';
+      stack.push({ name, receiver, activeParameter: 0 });
+    } else if (c === ')') stack.pop();
+    else if (c === ',' && stack.length) stack[stack.length - 1].activeParameter++;
+  }
+  for (let i = stack.length - 1; i >= 0; i--) if (stack[i].name) return stack[i];
+  return null;
+}
+
 function activate(context) {
   const selector = { language: 'wobblescript', scheme: 'file' };
-  context.subscriptions.push(vscode.workspace.onDidChangeTextDocument(() => WORKSPACE_SYMBOL_CACHE.clear()));
   const completions = vscode.languages.registerCompletionItemProvider(selector, {
     async provideCompletionItems(document, position) {
       const symbols = await scanWorkspace(document);
@@ -386,24 +419,24 @@ function activate(context) {
   const signatures = vscode.languages.registerSignatureHelpProvider(selector, {
     async provideSignatureHelp(document, position) {
       const before = document.getText(new vscode.Range(new vscode.Position(0, 0), position));
-      const call = before.match(/(?:(\b[A-Za-z_]\w*)\s*\.\s*)?([A-Za-z_]\w*)\s*\(([^()]*)$/);
+      const call = activeCallContext(before);
       if (!call) return null;
       const symbols = await scanWorkspace(document);
-      const alias = before.match(new RegExp(`\\bimport\\s+([A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)\\s+as\\s+${call[1]}\\b`));
-      const namespaceName = alias ? alias[1].split('.').pop() : call[1];
-      const projectFunction = call[1] ? symbols.namespaces.get(namespaceName)?.functions.get(call[2]) : null;
-      const target = (call[1] && memberContextForName(call[1], call[2])) || projectFunction || signatureFor(call[2], symbols);
+      const alias = call.receiver && before.match(new RegExp(`\\bimport\\s+([A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)\\s+as\\s+${call.receiver}\\b`));
+      const namespaceName = alias ? alias[1].split('.').pop() : call.receiver;
+      const projectFunction = call.receiver ? symbols.namespaces.get(namespaceName)?.functions.get(call.name) : null;
+      const target = (call.receiver && memberContextForName(call.receiver, call.name)) || projectFunction || signatureFor(call.name, symbols);
       if (!target) return null;
       const signature = new vscode.SignatureInformation(
         target.signature || `${target.returnType || target.type || ''} ${target.name || call[2]}(${target.parameters.map((p) => `${p.type || ''} ${p.name}`).join(', ')})`,
-        target.detail || ''
+        target.detail || target.documentation || ''
       );
       signature.parameters = target.parameters.map((parameter) =>
         new vscode.ParameterInformation(`${parameter.type ? `${parameter.type} ` : ''}${parameter.name}`));
       const help = new vscode.SignatureHelp();
       help.signatures = [signature];
       help.activeSignature = 0;
-      help.activeParameter = Math.min((call[3].match(/,/g) || []).length, Math.max(0, signature.parameters.length - 1));
+      help.activeParameter = Math.min(call.activeParameter, Math.max(0, signature.parameters.length - 1));
       return help;
     }
   }, '(', ',');
@@ -424,13 +457,13 @@ function activate(context) {
         const alias = before.match(new RegExp(`\\bimport\\s+([A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)\\s+as\\s+${namespace}\\b`));
         const importedName = alias ? alias[1].split('.').pop() : namespace;
         const projectFunction = symbols.namespaces.get(importedName)?.functions.get(name);
-        if (projectFunction) return new vscode.Hover(`**${projectFunction.returnType} ${name}(${projectFunction.parameters.map((p) => `${p.type} ${p.name}`).join(', ')})**`, range);
+        if (projectFunction) return new vscode.Hover(`**${projectFunction.returnType} ${name}(${projectFunction.parameters.map((p) => `${p.type} ${p.name}`).join(', ')})**${projectFunction.documentation ? `\n\n${projectFunction.documentation}` : ''}`, range);
       }
       const fn = symbols.functions.get(name);
-      if (fn) return new vscode.Hover(`**${fn.returnType} ${name}(${fn.parameters.map((p) => `${p.type} ${p.name}`).join(', ')})**`, range);
+      if (fn) return new vscode.Hover(`**${fn.returnType} ${name}(${fn.parameters.map((p) => `${p.type} ${p.name}`).join(', ')})**${fn.documentation ? `\n\n${fn.documentation}` : ''}`, range);
       const variable = symbols.variables.get(name);
       if (variable) return new vscode.Hover(`**${variable.constant ? 'const ' : ''}${variable.type} ${name}**`, range);
-      if (symbols.classes.has(name)) return new vscode.Hover(`**class ${name}**`, range);
+      if (symbols.classes.has(name)) { const klass = symbols.classes.get(name); return new vscode.Hover(`**class ${name}**${klass.documentation ? `\n\n${klass.documentation}` : ''}`, range); }
       return null;
     }
   });
@@ -457,6 +490,32 @@ function activate(context) {
         add(match[1], enclosingClass ? vscode.SymbolKind.Method : vscode.SymbolKind.Function, offset);
       }
       return symbols.sort((a, b) => a.range.start.compareTo(b.range.start));
+    }
+  });
+
+  const workspaceSymbols = vscode.languages.registerWorkspaceSymbolProvider({
+    async provideWorkspaceSymbols(query) {
+      const folder = vscode.workspace.workspaceFolders?.[0];
+      if (!folder) return [];
+      let anchor = vscode.workspace.textDocuments.find((doc) => doc.languageId === 'wobblescript' && vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.toString() === folder.uri.toString());
+      if (!anchor) {
+        const files = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, '**/*.wbs'), '**/{Build,build,out,node_modules,.git,packages}/**', 1);
+        if (!files.length) return [];
+        anchor = await vscode.workspace.openTextDocument(files[0]);
+      }
+      const symbols = await scanWorkspace(anchor);
+      const matches = [];
+      const add = (values, kind) => {
+        for (const [name, value] of values) {
+          if (!value.location || (query && !name.toLowerCase().includes(query.toLowerCase()))) continue;
+          matches.push(new vscode.SymbolInformation(name, kind, '', value.location));
+        }
+      };
+      add(symbols.namespaces, vscode.SymbolKind.Namespace);
+      add(symbols.classes, vscode.SymbolKind.Class);
+      add(symbols.functions, vscode.SymbolKind.Function);
+      add(symbols.variables, vscode.SymbolKind.Variable);
+      return matches;
     }
   });
 
@@ -491,9 +550,14 @@ function activate(context) {
   const rename = vscode.languages.registerRenameProvider(selector, {
     async prepareRename(document, position) {
       const range = document.getWordRangeAtPosition(position, /[A-Za-z_]\w*/);
+      if (range) {
+        const name = document.getText(range);
+        if (KEYWORDS.includes(name) || TYPES.includes(name) || BUILTIN_NAMESPACES.includes(name)) return null;
+      }
       return range || null;
     },
     async provideRenameEdits(document, position, newName) {
+      if (!/^[A-Za-z_]\w*$/.test(newName) || KEYWORDS.includes(newName) || TYPES.includes(newName)) return null;
       const range = document.getWordRangeAtPosition(position, /[A-Za-z_]\w*/);
       if (!range) return null;
       const locations = await findSymbolLocations(document, document.getText(range), true);
@@ -524,31 +588,45 @@ function activate(context) {
     }
   });
 
-  const formatter = vscode.languages.registerDocumentFormattingEditProvider(selector, {
-    provideDocumentFormattingEdits(document, options) {
-      const raw = document.getText();
-      const lines = raw.split(/\r?\n/);
-      const structuralLines = maskedSource(document).split(/\r?\n/);
-      const newline = raw.includes('\r\n') ? '\r\n' : '\n';
-      const unit = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
-      let depth = 0;
-      const formatted = lines.map((line, index) => {
-        const content = line.trim();
-        if (!content) return '';
-        const structural = structuralLines[index] || '';
-        const leadingClosures = (structural.match(/^\s*\}+/) || [''])[0].trim().length;
-        const indentation = Math.max(0, depth - leadingClosures);
-        const openings = (structural.match(/\{/g) || []).length;
-        const closings = (structural.match(/\}/g) || []).length;
-        depth = Math.max(0, depth + openings - closings);
-        return unit.repeat(indentation) + content;
-      }).join(newline);
-      const fullRange = new vscode.Range(document.positionAt(0), document.positionAt(raw.length));
-      return [vscode.TextEdit.replace(fullRange, formatted)];
+  const semanticLegend = new vscode.SemanticTokensLegend(
+    ['namespace', 'class', 'type', 'function', 'variable', 'property', 'keyword', 'string', 'number'],
+    ['declaration', 'readonly']
+  );
+  const semanticTokens = vscode.languages.registerDocumentSemanticTokensProvider(selector, {
+    provideDocumentSemanticTokens(document) {
+      const source = maskedSource(document), original = document.getText();
+      const kinds = new Map();
+      const add = (offset, length, kind, modifiers = 0) => {
+        if (!kinds.has(offset)) kinds.set(offset, { length, kind, modifiers });
+      };
+      const mark = (regex, kind, group = 0, modifiers = 0) => {
+        for (const match of source.matchAll(regex)) {
+          const value = group ? match[group] : match[0];
+          const offset = match.index + (group ? match[0].indexOf(value) : 0);
+          add(offset, value.length, kind, modifiers);
+        }
+      };
+      mark(/\b(?:var|any|int(?:8|16|32|64)?|bin|void|float|double|bool|string|char|Vector[234]|Color)\b/g, 'type');
+      mark(/\b(?:namespace|using|import|as|class|func|new|delete|if|else|while|for|break|continue|return|const|public|private|true|false)\b/g, 'keyword');
+      mark(/\bnamespace\s+([A-Za-z_]\w*)/g, 'namespace', 1, 1);
+      mark(/\bclass\s+([A-Za-z_]\w*)/g, 'class', 1, 1);
+      mark(/\b(?:void|var|any|int(?:8|16|32|64)?|bin|float|double|bool|string|char|Vector[234]|Color|[A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*\(/g, 'function', 1, 1);
+      mark(/\b([A-Za-z_]\w*)\s*(?=\()/g, 'function');
+      mark(/\b(?:const\s+)?(?:var|any|int(?:8|16|32|64)?|bin|float|double|bool|string|char|Vector[234]|Color|[A-Za-z_]\w*)\s+([A-Za-z_]\w*)\b/g, 'variable', 1, 1);
+      mark(/\.\s*([A-Za-z_]\w*)/g, 'property', 1);
+      for (const match of original.matchAll(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g)) add(match.index, match[0].length, 'string');
+      mark(/\b[0-9]+(?:\.[0-9]+)?\b/g, 'number');
+      const typeIndex = new Map(semanticLegend.tokenTypes.map((name, index) => [name, index]));
+      const builder = new vscode.SemanticTokensBuilder(semanticLegend);
+      for (const [offset, token] of [...kinds.entries()].sort((a, b) => a[0] - b[0])) {
+        const position = document.positionAt(offset);
+        builder.push(position.line, position.character, token.length, typeIndex.get(token.kind), token.modifiers);
+      }
+      return builder.build();
     }
-  });
+  }, semanticLegend);
 
-  context.subscriptions.push(completions, signatures, hovers, documentSymbols, definitions, references, highlights, rename, folding, formatter);
+  context.subscriptions.push(completions, signatures, hovers, documentSymbols, workspaceSymbols, definitions, references, highlights, rename, folding, semanticTokens);
 }
 
 function deactivate() {}

@@ -4,7 +4,6 @@ namespace Player
     {
         public string name;
     }
-
     public Character Create()
     {
         Character player = new Character();

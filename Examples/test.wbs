@@ -10,11 +10,9 @@ namespace Main
             if (!Wm.isAvailable)
             {
                 print("Wm/HDI is unavailable. Build with SDL2 to run the game.");
-            }
-            else
+            } else
             {
-                Wm.Open(640, 400).Mode<Windowed>();
-
+                Wm.Open(640, 400).Mode < Windowed > ();
                 int groundY = 330;
                 int playerX = 90;
                 int playerY = 280;
@@ -27,25 +25,21 @@ namespace Main
                 int obstacleSpeed = 6;
                 int score = 0;
                 bool gameOver = false;
-
                 while (Wm.isOpen)
                 {
                     InputManager.Update();
-
                     if (!gameOver)
                     {
                         if (key(KeyCode.Space).wasPressedThisFrame && jumpTimer == 0)
                         {
                             jumpTimer = 1;
                         }
-
                         if (jumpTimer > 0)
                         {
                             if (jumpTimer <= 12)
                             {
                                 playerY = playerY - 8;
-                            }
-                            else
+                            } else
                             {
                                 playerY = playerY + 8;
                             }
@@ -56,7 +50,6 @@ namespace Main
                                 playerY = 280;
                             }
                         }
-
                         obstacleX = obstacleX - obstacleSpeed;
                         if (obstacleX < -obstacleWidth)
                         {
@@ -67,14 +60,12 @@ namespace Main
                                 obstacleSpeed = obstacleSpeed + 1;
                             }
                         }
-
                         if (obstacleX < playerX + playerWidth && obstacleX + obstacleWidth > playerX && playerY + playerHeight > groundY - obstacleHeight && playerY < groundY)
                         {
                             gameOver = true;
                             print("Game over! Score:", score, "Press Space to restart.");
                         }
-                    }
-                    else if (key(KeyCode.Space).wasPressedThisFrame)
+                    } else if (key(KeyCode.Space).wasPressedThisFrame)
                     {
                         playerY = 280;
                         jumpTimer = 0;
@@ -83,7 +74,6 @@ namespace Main
                         score = 0;
                         gameOver = false;
                     }
-
                     Wm.Clear(135, 206, 235);
                     Wm.FillRect(0, groundY, 640, 70, 70, 170, 80);
                     Wm.FillRect(20, 20, score % 50 * 4, 12, 255, 220, 80);

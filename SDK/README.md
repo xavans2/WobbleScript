@@ -8,9 +8,10 @@ needed at runtime. This project does not yet ship a standalone WVM library or
 native embedding headers.
 
 The CLI includes `wobble docs generate` for Markdown and offline searchable
-HTML, plus `wobble docs check` for metadata and reference diagnostics. The SDK
-installs the usage guide at `share/wobblescript/docs/GENERATOR.md` and a
-configuration example beside it.
+HTML, `wobble docs check` for metadata and reference diagnostics, and
+`wobble format` for syntax-aware formatting, project checks, and previews. The
+SDK installs formatter and documentation guides and their configuration
+examples under `share/wobblescript/docs/`.
 
 The package manager uses project-local `packages/` directories, `wobble.lock`,
 and a global package cache. Hosted registry transport is not included in this

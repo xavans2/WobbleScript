@@ -1,12 +1,14 @@
-namespace Main {
-    class Program {
-        void Main() {
-            int* value = new int;
-            *value = 100;
-            print(*value);
+namespace Main
+{
+    class Program
+    {
+        void Main()
+        {
+            int * value = new int;
+            * value = 100;
+            print( * value);
             delete value;
-
-            int* numbers = new int[3];
+            int * numbers = new int[3];
             numbers[0] = 12;
             numbers[1] = 30;
             print(numbers[0] + numbers[1]);

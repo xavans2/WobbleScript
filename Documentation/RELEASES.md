@@ -4,6 +4,14 @@ Set the semantic version on the first line of `cmake/version.txt`, configure and
 
 The GitHub Actions workflow builds and uploads CI artifacts for review. It does not publish to the VS Code Marketplace. Marketplace publication, code signing, notarization, and automated GitHub Releases require credentials and release configuration and are not performed by this repository workflow.
 
+# 26.0.7
+
+- Added the C++ WobbleScript source formatter, CLI formatting and check modes,
+  project formatting configuration, safe import sorting, and editor formatting.
+- Improved VS Code semantic highlighting, documentation hovers, signature help,
+  and change-triggered diagnostics without replacing the existing provider layer.
+- Updated the compiler, SDK metadata, and VS Code extension to 26.0.7.
+
 ## 26.0.6
 
 Added the AST-based documentation generator. It reads `///` documentation

@@ -1,5 +1,10 @@
 # Changelog
 
+# 26.0.7
+- Added the SDK-backed syntax-aware formatter to Format Document and Format Selection.
+- Added workspace formatting, project formatter configuration, and standard Format on Save support.
+- Added semantic token coloring, `///` hover documentation, debounced live diagnostics, and nested-call signature parameter tracking.
+
 ## 26.0.6
 
 - Added the AST-based documentation generator with `///` comments, Markdown, and offline searchable HTML output.

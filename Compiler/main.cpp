@@ -12,6 +12,7 @@
 #include "Modules/ImportResolver.hpp"
 #include "Packages/PackageManager.hpp"
 #include "Documentation/DocumentationGenerator.hpp"
+#include "Formatter/Formatter.hpp"
 #include "../VM/VM.hpp"
 #include "../Runtime/Input/InputManager.hpp"
 
@@ -29,6 +30,12 @@
 #include <sstream>
 #include <unordered_set>
 #include <vector>
+#include <system_error>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <cstdio>
+#endif
 
 namespace
 {
@@ -73,6 +80,8 @@ int usage(const char* exe)
              <<" disassemble <input.wbc>\n       "<<exe<<" run <program.wbc|program.wbs|project-directory> [--memory-stats] [--profile[-all|-functions|-opcodes|-memory|-threads]] [--profile-json <file>]\n       "<<exe
              <<" new <project-name> [--template console|windowed|empty]\n       "<<exe<<" doctor\n       "<<exe<<" clean [project-directory|project.wbsproj]\n       "<<exe<<" --version | --help\n";
     std::cerr<<"       "<<exe<<" docs [generate|check] [source.wbs|project|project.wbsproj|package.wbspkg] [--format markdown|html|all] [-o directory]\n";
+    std::cerr<<"       "<<exe<<" format [file.wbs|directory] [--write|--check|--diff|--stdout] [--config file.json]\n";
+    std::cerr<<"       "<<exe<<" format --stdin [--config file.json] [--indent-style spaces|tabs] [--indent-width N] [--brace-style allman|kr]\n";
     std::cerr<<"       "<<exe<<" install|add|remove|update|restore|list|search|info|pack|publish|cache|check ...\n";
     return 2;
 }
@@ -600,6 +609,183 @@ int debugProgram(const std::filesystem::path& path)
     }
     return wobble::DebuggerCLI::run(std::move(bytecode),std::move(defaultSource),std::cin,std::cout);
 }
+
+std::filesystem::path findFormatConfig(const std::filesystem::path& target)
+{
+    auto directory = std::filesystem::is_directory(target) ? target : target.parent_path();
+    if (directory.empty()) directory = ".";
+    while (!directory.empty())
+    {
+        for (const auto* name : {".wobbleformat.json", "wobbleformat.json"})
+        {
+            const auto candidate = directory / name;
+            if (std::filesystem::is_regular_file(candidate)) return candidate;
+        }
+        const auto parent = directory.parent_path();
+        if (parent == directory) break;
+        directory = parent;
+    }
+    return {};
+}
+
+bool writeTextAtomically(const std::filesystem::path& destination, const std::string& text)
+{
+    const auto temporary = destination.string() + ".wobble-format.tmp." +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    {
+        std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+        if (!output) return false;
+        output.write(text.data(), static_cast<std::streamsize>(text.size()));
+        if (!output) { std::error_code ignored; std::filesystem::remove(temporary, ignored); return false; }
+    }
+#ifdef _WIN32
+    const auto source = std::filesystem::path(temporary).wstring();
+    const auto target = destination.wstring();
+    if (MoveFileExW(source.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+    std::error_code ignored; std::filesystem::remove(temporary, ignored); return false;
+#else
+    if (std::rename(temporary.c_str(), destination.string().c_str()) == 0) return true;
+    std::error_code ignored; std::filesystem::remove(temporary, ignored); return false;
+#endif
+}
+
+void printSimpleDiff(const std::filesystem::path& path, const std::string& before, const std::string& after)
+{
+    if (before == after) return;
+    std::cout << "--- " << path.generic_string() << "\n+++ " << path.generic_string() << " (formatted)\n@@\n";
+    std::istringstream oldLines(before), newLines(after);
+    std::string line;
+    while (std::getline(oldLines, line)) std::cout << '-' << line << '\n';
+    while (std::getline(newLines, line)) std::cout << '+' << line << '\n';
+}
+
+int formatCommand(const int argc, char* argv[])
+{
+    bool checkOnly = false, preview = false, write = true, standardInput = false;
+    std::filesystem::path explicitConfig;
+    std::vector<std::filesystem::path> targets;
+    wobble::FormatterOptions commandOptions;
+    for (int i = 2; i < argc; ++i)
+    {
+        const std::string argument = argv[i];
+        if (argument == "--check") { checkOnly = true; write = false; }
+        else if (argument == "--write") write = true;
+        else if (argument == "--stdout") write = false;
+        else if (argument == "--diff") { preview = true; write = false; }
+        else if (argument == "--stdin") { standardInput = true; write = false; }
+        else if (argument == "--config" && i + 1 < argc) explicitConfig = argv[++i];
+        else if (argument == "--indent-style" && i + 1 < argc)
+        {
+            const std::string style = argv[++i];
+            if (style == "tabs") commandOptions.indentStyle = wobble::IndentStyle::Tabs;
+            else if (style == "spaces") commandOptions.indentStyle = wobble::IndentStyle::Spaces;
+            else { std::cerr << "--indent-style must be spaces or tabs.\n"; return 2; }
+        }
+        else if (argument == "--brace-style" && i + 1 < argc)
+        {
+            const std::string style = argv[++i];
+            if (style == "allman") commandOptions.braceStyle = wobble::BraceStyle::Allman;
+            else if (style == "kr") commandOptions.braceStyle = wobble::BraceStyle::KAndR;
+            else { std::cerr << "--brace-style must be allman or kr.\n"; return 2; }
+        }
+        else if ((argument == "--indent-width" || argument == "--max-line-length" || argument == "--base-indent") && i + 1 < argc)
+        {
+            const std::string value = argv[++i];
+            try
+            {
+                const auto number = static_cast<std::size_t>(std::stoul(value));
+                if (argument == "--indent-width") commandOptions.indentWidth = number;
+                else if (argument == "--max-line-length") commandOptions.maxLineLength = number;
+                else commandOptions.baseIndent = number;
+            }
+            catch (...) { std::cerr << "Invalid numeric formatter option: " << value << '\n'; return 2; }
+        }
+        else if (argument == "--wrap-lines") commandOptions.wrapLines = true;
+        else if (argument == "--no-final-newline") commandOptions.finalNewline = false;
+        else if (argument.starts_with('-')) { std::cerr << "Unknown format option: " << argument << '\n'; return 2; }
+        else targets.emplace_back(argument);
+    }
+    if (standardInput && !targets.empty()) { std::cerr << "format --stdin does not accept file paths.\n"; return 2; }
+    if (!standardInput && targets.empty()) targets.emplace_back(".");
+
+    auto loadOptions = [&](const std::filesystem::path& target)
+    {
+        auto options = commandOptions;
+        auto config = explicitConfig;
+        if (config.empty()) config = findFormatConfig(target);
+        if (!config.empty())
+        {
+            std::ifstream input(config, std::ios::binary);
+            if (!input) throw std::runtime_error("Could not read formatter config: " + config.string());
+            const std::string json{std::istreambuf_iterator<char>(input), {}};
+            options = wobble::Formatter::loadOptions(json, options);
+        }
+        return options;
+    };
+    if (standardInput)
+    {
+        const std::string source{std::istreambuf_iterator<char>(std::cin), {}};
+        const auto options = loadOptions(std::filesystem::current_path());
+        const auto formatted = wobble::Formatter::format(source, "<stdin>", options);
+        if (!formatted.successful()) { for (const auto& error : formatted.errors) std::cerr << error << '\n'; return 2; }
+        std::cout << formatted.text;
+        return 0;
+    }
+
+    std::vector<std::filesystem::path> files;
+    std::error_code ec;
+    for (const auto& target : targets)
+    {
+        if (!std::filesystem::exists(target)) { std::cerr << "Format target not found: " << target.string() << '\n'; return 2; }
+        if (std::filesystem::is_regular_file(target))
+        {
+            if (target.extension() == ".wbs") files.push_back(target);
+            else { std::cerr << "Format target must be a .wbs file or directory: " << target.string() << '\n'; return 2; }
+        }
+        else if (std::filesystem::is_directory(target))
+        {
+            const auto skip = [](const std::filesystem::path& path)
+            {
+                const auto name = path.filename().string();
+                return name == ".git" || name == "build" || name == "Build" || name == "out" || name == "node_modules" || name == "packages";
+            };
+            std::filesystem::recursive_directory_iterator iterator(target, std::filesystem::directory_options::skip_permission_denied, ec), end;
+            while (!ec && iterator != end)
+            {
+                if (iterator->is_directory(ec) && skip(iterator->path())) { iterator.disable_recursion_pending(); iterator.increment(ec); continue; }
+                if (iterator->is_regular_file(ec) && iterator->path().extension() == ".wbs") files.push_back(iterator->path());
+                iterator.increment(ec);
+            }
+            if (ec) { std::cerr << "Could not scan format directory: " << ec.message() << '\n'; return 2; }
+        }
+    }
+    std::sort(files.begin(), files.end());
+    files.erase(std::unique(files.begin(), files.end()), files.end());
+    bool changed = false;
+    for (const auto& file : files)
+    {
+        std::ifstream input(file, std::ios::binary);
+        if (!input) { std::cerr << "Could not read " << file.string() << '\n'; return 2; }
+        const std::string source{std::istreambuf_iterator<char>(input), {}};
+        wobble::FormatResult formatted;
+        try { formatted = wobble::Formatter::format(source, file.string(), loadOptions(file)); }
+        catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 2; }
+        if (!formatted.successful()) { std::cerr << "Could not format " << file.string() << ":\n"; for (const auto& error : formatted.errors) std::cerr << error << '\n'; return 2; }
+        if (formatted.text == source) continue;
+        changed = true;
+        if (preview) printSimpleDiff(file, source, formatted.text);
+        else if (checkOnly) std::cout << "Needs formatting: " << file.string() << '\n';
+        else if (write)
+        {
+            if (!writeTextAtomically(file, formatted.text)) { std::cerr << "Could not safely replace " << file.string() << '\n'; return 2; }
+            std::cout << "Formatted " << file.string() << '\n';
+        }
+        else std::cout << formatted.text;
+    }
+    if (checkOnly && changed) return 1;
+    if (!changed && !checkOnly && !preview) std::cout << "All WobbleScript files are formatted.\n";
+    return 0;
+}
 }
 
 int main(const int argc,char* argv[])
@@ -620,6 +806,7 @@ int main(const int argc,char* argv[])
                 return wobble::packages::PackageManager{}.run(arguments);
             }
         }
+        if(argc>=2&&std::string(argv[1])=="format")return formatCommand(argc,argv);
         if(argc>=2&&std::string(argv[1])=="doctor")return argc==2?doctor(argv[0]):usage(argv[0]);
         if(argc>=2&&std::string(argv[1])=="docs")return documentationCommand(argc,argv);
         if(argc>=3&&std::string(argv[1])=="new")

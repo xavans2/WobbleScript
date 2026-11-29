@@ -99,7 +99,7 @@ remain supported:
 ```json
 {
   "name": "MyGame",
-  "version": "26.0.6",
+  "version": "26.0.7",
   "entry": "Main.wbs",
   "sourceDirectories": ["."],
   "output": "Build/MyGame.wbc",
@@ -150,7 +150,7 @@ is untrusted. No package scripts are run.
 `wobble publish` validates the local package and asks for confirmation before
 copying it into the configured local registry. Hosted authentication, secure
 credential storage, remote version conflict checks, and remote publishing are
-not implemented until a WobbleLabs registry service exists.
+not implemented until a Wobblabs registry service exists.
 
 ## Current limitations
 

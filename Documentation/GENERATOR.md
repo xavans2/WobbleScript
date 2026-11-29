@@ -21,7 +21,7 @@ field, constant, variable, import, or using declaration. Ordinary `//` and
 /// @deprecated Use the application's checked-add helper instead.
 /// @throws An application-specific error if the result cannot be represented.
 /// @author Wobblabs
-/// @version 26.0.6
+/// @version 26.0.7
 /// @see Math
 public int Add(int left, int right) { return left + right; }
 ```

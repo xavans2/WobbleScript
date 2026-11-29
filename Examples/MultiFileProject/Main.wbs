@@ -10,7 +10,6 @@ namespace Main
         {
             Character player = Player.Create();
             float result = Utils.Clamp(150, 0, 100);
-
             print(player.name);
             print(result);
         }

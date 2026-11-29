@@ -3,18 +3,15 @@ namespace Main
     class Counter
     {
         public int value = 0;
-
         public void increment()
         {
             value++;
         }
-
         public int read()
         {
             return value;
         }
     }
-
     class Program
     {
         void Main()

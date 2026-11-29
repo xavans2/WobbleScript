@@ -10,11 +10,9 @@ namespace Main
             if (!Wm.isAvailable)
             {
                 print("Wm/HDI is unavailable. Check SDL2 and the active desktop session.");
-            }
-            else
+            } else
             {
-                Wm.Open(640, 400).Mode<Windowed>();
-
+                Wm.Open(640, 400).Mode < Windowed > ();
                 int groundY = 350;
                 int birdX = 128;
                 int birdY = 176;
@@ -38,11 +36,9 @@ namespace Main
                 bool scoredPipe2 = false;
                 bool started = false;
                 bool gameOver = false;
-
                 while (Wm.isOpen)
                 {
                     InputManager.Update();
-
                     if (!gameOver)
                     {
                         if (key(KeyCode.Space).wasPressedThisFrame)
@@ -53,7 +49,6 @@ namespace Main
                             }
                             birdVelocity = -10;
                         }
-
                         if (started)
                         {
                             birdVelocity = birdVelocity + 1;
@@ -62,13 +57,11 @@ namespace Main
                                 birdVelocity = 7;
                             }
                             birdY = birdY + birdVelocity;
-
                             pipe1X = pipe1X - pipeSpeed;
                             pipe2X = pipe2X - pipeSpeed;
                             cloudX = cloudX - 1;
                             cloudX2 = cloudX2 - 2;
                             floorOffset = floorOffset - pipeSpeed;
-
                             if (cloudX < -90)
                             {
                                 cloudX = 650;
@@ -81,7 +74,6 @@ namespace Main
                             {
                                 floorOffset = floorOffset + 48;
                             }
-
                             if (!scoredPipe1 && pipe1X + pipeWidth < birdX)
                             {
                                 score = score + 1;
@@ -92,7 +84,6 @@ namespace Main
                                 score = score + 1;
                                 scoredPipe2 = true;
                             }
-
                             if (pipe1X < -pipeWidth)
                             {
                                 pipe1X = pipe2X + 330;
@@ -105,7 +96,6 @@ namespace Main
                                 pipe2Gap = 108 + score % 5 * 21;
                                 scoredPipe2 = false;
                             }
-
                             if (birdY < 0 || birdY + birdHeight > groundY)
                             {
                                 gameOver = true;
@@ -123,8 +113,7 @@ namespace Main
                                 print("Game over! Score:", score, "Press Space to restart.");
                             }
                         }
-                    }
-                    else if (key(KeyCode.Space).wasPressedThisFrame)
+                    } else if (key(KeyCode.Space).wasPressedThisFrame)
                     {
                         birdY = 176;
                         birdVelocity = -10;
@@ -138,19 +127,16 @@ namespace Main
                         started = true;
                         gameOver = false;
                     }
-
                     // Bright sky, sun, drifting clouds, and distant buildings.
                     Wm.Clear(139, 211, 241);
                     Wm.FillRect(514, 38, 58, 58, 255, 210, 92);
                     Wm.FillRect(524, 48, 38, 38, 255, 231, 146);
-
                     Wm.FillRect(cloudX, 72, 76, 19, 248, 251, 252);
                     Wm.FillRect(cloudX + 16, 56, 38, 31, 248, 251, 252);
                     Wm.FillRect(cloudX + 47, 63, 36, 23, 248, 251, 252);
                     Wm.FillRect(cloudX2, 128, 62, 16, 235, 246, 250);
                     Wm.FillRect(cloudX2 + 13, 116, 36, 24, 235, 246, 250);
                     Wm.FillRect(cloudX2 + 40, 121, 33, 18, 235, 246, 250);
-
                     Wm.FillRect(0, 235, 640, 62, 111, 178, 188);
                     Wm.FillRect(0, 260, 640, 37, 96, 160, 174);
                     Wm.FillRect(20, 215, 42, 82, 117, 169, 184);
@@ -163,7 +149,6 @@ namespace Main
                     Wm.FillRect(447, 225, 64, 72, 102, 153, 169);
                     Wm.FillRect(522, 211, 48, 86, 117, 169, 184);
                     Wm.FillRect(580, 229, 60, 68, 102, 153, 169);
-
                     // Draw each pipe with a deep outline, bright body, highlights, and lips.
                     Wm.FillRect(pipe1X - 4, 0, pipeWidth + 8, pipe1Gap, 34, 112, 67);
                     Wm.FillRect(pipe1X, 0, pipeWidth, pipe1Gap - 3, 72, 190, 91);
@@ -175,7 +160,6 @@ namespace Main
                     Wm.FillRect(pipe1X + 10, pipe1Gap + gapHeight + 3, 8, groundY - pipe1Gap - gapHeight - 3, 117, 219, 120);
                     Wm.FillRect(pipe1X - 7, pipe1Gap + gapHeight, pipeWidth + 14, 15, 34, 112, 67);
                     Wm.FillRect(pipe1X - 3, pipe1Gap + gapHeight + 3, pipeWidth + 6, 9, 83, 204, 99);
-
                     Wm.FillRect(pipe2X - 4, 0, pipeWidth + 8, pipe2Gap, 34, 112, 67);
                     Wm.FillRect(pipe2X, 0, pipeWidth, pipe2Gap - 3, 72, 190, 91);
                     Wm.FillRect(pipe2X + 10, 0, 8, pipe2Gap - 3, 117, 219, 120);
@@ -186,7 +170,6 @@ namespace Main
                     Wm.FillRect(pipe2X + 10, pipe2Gap + gapHeight + 3, 8, groundY - pipe2Gap - gapHeight - 3, 117, 219, 120);
                     Wm.FillRect(pipe2X - 7, pipe2Gap + gapHeight, pipeWidth + 14, 15, 34, 112, 67);
                     Wm.FillRect(pipe2X - 3, pipe2Gap + gapHeight + 3, pipeWidth + 6, 9, 83, 204, 99);
-
                     // Ground strip and scrolling dashes keep the motion readable.
                     Wm.FillRect(0, groundY, 640, 50, 72, 157, 78);
                     Wm.FillRect(0, groundY, 640, 7, 139, 205, 96);
@@ -204,7 +187,6 @@ namespace Main
                     Wm.FillRect(floorOffset + 480, groundY + 17, 30, 5, 126, 94, 70);
                     Wm.FillRect(floorOffset + 528, groundY + 17, 30, 5, 126, 94, 70);
                     Wm.FillRect(floorOffset + 576, groundY + 17, 30, 5, 126, 94, 70);
-
                     // Score card and the bird's pixel-art face.
                     Wm.FillRect(16, 14, 142, 48, 43, 62, 83);
                     Wm.FillRect(24, 22, 126, 6, 101, 126, 145);
@@ -219,13 +201,11 @@ namespace Main
                         Wm.FillRect(24 + scorePip * 13, 54, 8, 4, 255, 211, 92);
                         scorePip = scorePip + 1;
                     }
-
                     wingY = birdY + 13;
                     if (birdVelocity < 0)
                     {
                         wingY = birdY + 8;
-                    }
-                    else if (birdVelocity > 4)
+                    } else if (birdVelocity > 4)
                     {
                         wingY = birdY + 16;
                     }
@@ -237,7 +217,6 @@ namespace Main
                     Wm.FillRect(birdX + 25, birdY + 9, 2, 3, 40, 49, 62);
                     Wm.FillRect(birdX + 30, birdY + 13, 12, 7, 241, 103, 54);
                     Wm.FillRect(birdX + 32, birdY + 15, 8, 2, 255, 193, 82);
-
                     // Ready and game-over cards.
                     if (!started && !gameOver)
                     {
@@ -256,7 +235,6 @@ namespace Main
                         Wm.FillRect(232, 202, 176, 22, 72, 190, 91);
                         Wm.FillRect(246, 209, 148, 8, 117, 219, 120);
                     }
-
                     Wm.Present();
                     Wm.Delay(16);
                 }

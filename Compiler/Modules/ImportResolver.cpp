@@ -122,7 +122,7 @@ bool ImportResolver::readConfiguration(const std::filesystem::path& projectFile,
     const auto name=jsonString(json,"name"),version=jsonString(json,"version"),entry=jsonString(json,"entry"),output=jsonString(json,"output");
     if(!name||name->empty()||!entry||entry->empty())
     {diagnostics.push_back({"E3007","Project configuration requires non-empty 'name' and 'entry' strings.",{projectFile.string(),1,1}});return false;}
-    configuration.name=*name;configuration.version=version.value_or("26.0.6");configuration.entry=*entry;
+    configuration.name=*name;configuration.version=version.value_or("26.0.7");configuration.entry=*entry;
     configuration.output=output.value_or("Build/"+configuration.name+".wbc");
     for(const auto& directory:jsonArray(json,"sourceDirectories"))configuration.sourceDirectories.emplace_back(directory);
     if(configuration.sourceDirectories.empty())configuration.sourceDirectories.emplace_back(".");

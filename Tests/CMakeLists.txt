@@ -42,6 +42,9 @@ add_executable(DocumentationTests DocumentationTests.cpp)
 target_link_libraries(DocumentationTests PRIVATE wobble_documentation)
 target_include_directories(DocumentationTests PRIVATE "${PROJECT_SOURCE_DIR}/Compiler")
 
+add_executable(FormatterTests FormatterTests.cpp)
+target_link_libraries(FormatterTests PRIVATE wobble_formatter wobble_parser)
+
 add_executable(DebuggerBenchmark EXCLUDE_FROM_ALL DebuggerBenchmark.cpp)
 target_link_libraries(DebuggerBenchmark PRIVATE wobble_vm)
 target_include_directories(DebuggerBenchmark PRIVATE "${PROJECT_SOURCE_DIR}/Compiler" "${PROJECT_SOURCE_DIR}")
@@ -63,6 +66,7 @@ if(MSVC)
     target_compile_options(DebuggerTests PRIVATE /W4 /permissive-)
     target_compile_options(OptimizerTests PRIVATE /W4 /permissive-)
     target_compile_options(DocumentationTests PRIVATE /W4 /permissive-)
+    target_compile_options(FormatterTests PRIVATE /W4 /permissive-)
     target_compile_options(DebuggerBenchmark PRIVATE /W4 /permissive-)
     target_compile_options(OptimizerBenchmark PRIVATE /W4 /permissive-)
 else()
@@ -78,6 +82,7 @@ else()
     target_compile_options(DebuggerTests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(OptimizerTests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(DocumentationTests PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(FormatterTests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(DebuggerBenchmark PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(OptimizerBenchmark PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -97,6 +102,7 @@ add_test(NAME PackageManagerIntegration COMMAND "${CMAKE_COMMAND}"
 add_test(NAME DebuggerTests COMMAND DebuggerTests)
 add_test(NAME OptimizerTests COMMAND OptimizerTests)
 add_test(NAME DocumentationTests COMMAND DocumentationTests)
+add_test(NAME FormatterTests COMMAND FormatterTests)
 add_test(NAME DocumentationCli COMMAND "${CMAKE_COMMAND}"
     "-DWOBBLESCRIPT=$<TARGET_FILE:WobbleScript>"
     "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/documentation-cli"

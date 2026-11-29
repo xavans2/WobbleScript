@@ -8,9 +8,7 @@ namespace Main
         {
             if (Wm.isAvailable)
             {
-                Wm.Open(800, 600).Mode<Windowed>();
-
-
+                Wm.Open(800, 600).Mode < Windowed > ();
                 while (Wm.isOpen)
                 {
                     // Wm.isOpen processes SDL events while checking the window.

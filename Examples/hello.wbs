@@ -8,14 +8,11 @@ namespace Main
             float speed = 5.5;
             bool alive = true;
             string name = "WobbleScript";
-
             // add text here
-
             if (true)
             {
                 health += 10;
             }
-
             print(name);
             print("Health", health);
             print("Speed", speed);

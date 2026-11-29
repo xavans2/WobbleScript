@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wobblabs.dev/schemas/wobbleformat.schema.json",
+  "title": "WobbleScript formatter configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "indentStyle": {"type": "string", "enum": ["spaces", "tabs"], "default": "spaces"},
+    "indentWidth": {"type": "integer", "minimum": 1, "maximum": 16, "default": 4},
+    "braceStyle": {"type": "string", "enum": ["Allman", "K&R", "allman", "kr"], "default": "Allman"},
+    "maxLineLength": {"type": "integer", "minimum": 40, "maximum": 1000, "default": 120},
+    "wrapLines": {"type": "boolean", "default": false},
+    "spaceAroundOperators": {"type": "boolean", "default": true},
+    "spaceAfterComma": {"type": "boolean", "default": true},
+    "spaceInsideParentheses": {"type": "boolean", "default": false},
+    "blankLineBetweenDeclarations": {"type": "boolean", "default": true},
+    "sortImports": {"type": "boolean", "default": false},
+    "finalNewline": {"type": "boolean", "default": true}
+  }
+}

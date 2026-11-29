@@ -8,7 +8,6 @@ namespace Main
         }
         return value * factorial(value - 1);
     }
-
     class Program
     {
         void Main()

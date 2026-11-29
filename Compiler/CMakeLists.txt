@@ -29,6 +29,12 @@ add_library(wobble_documentation
 target_include_directories(wobble_documentation PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Documentation")
 target_link_libraries(wobble_documentation PUBLIC wobble_parser wobble_standard_library)
 
+add_library(wobble_formatter
+    Formatter/Formatter.cpp
+)
+target_include_directories(wobble_formatter PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Formatter")
+target_link_libraries(wobble_formatter PUBLIC wobble_lexer)
+
 add_library(wobble_packages
     Packages/PackageManager.cpp
     Packages/SemVer.cpp
@@ -109,12 +115,12 @@ else()
 endif()
 
 add_executable(WobbleScript main.cpp)
-target_link_libraries(WobbleScript PRIVATE wobble_vm wobble_optimizer wobble_packages wobble_documentation)
+target_link_libraries(WobbleScript PRIVATE wobble_vm wobble_optimizer wobble_packages wobble_documentation wobble_formatter)
 target_compile_definitions(WobbleScript PRIVATE
     WOBBLESCRIPT_VERSION="${PROJECT_VERSION}"
     WOBBLESCRIPT_SOURCE_TEMPLATE_DIR="${PROJECT_SOURCE_DIR}/Templates")
 
-foreach(target wobble_lexer wobble_parser wobble_diagnostics wobble_modules wobble_documentation wobble_packages wobble_standard_library wobble_gpu wobble_semantic wobble_bytecode wobble_optimizer wobble_vm WobbleScript)
+foreach(target wobble_lexer wobble_parser wobble_diagnostics wobble_modules wobble_documentation wobble_formatter wobble_packages wobble_standard_library wobble_gpu wobble_semantic wobble_bytecode wobble_optimizer wobble_vm WobbleScript)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /permissive-)
     else()
