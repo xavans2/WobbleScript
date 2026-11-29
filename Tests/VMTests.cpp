@@ -75,6 +75,50 @@ namespace Main {
         } } })";
         require(execute(quickenedLoop,{},false)=="1330331766\n",
                 "quickened local integer loop changed execution without debug metadata");
+        {
+            const std::string profiled=R"(namespace Main {
+                func int factorial(int value) { if (value <= 1) { return 1; } return value * factorial(value - 1); }
+                class Program {
+                void Main() { int[] values = { 2, 3, 5 }; int index = 0; while (index < 3) { index++; }
+                    print(factorial(5), values.Length);
+                }
+            } })";
+            auto code=compile(profiled,false);std::istringstream in;std::ostringstream out;
+            wobble::VMOptions options;options.enableProfiler=true;
+            wobble::VirtualMachine vm(std::move(code),in,out,options);
+            static_cast<void>(vm.run());
+            const auto report=vm.profilerReport();
+            require(report.has_value(),"enabled VM profiler did not return a report");
+            require(report->instructionCount>0&&!report->functions.empty()&&!report->opcodes.empty(),
+                    "profiler did not collect function or opcode statistics");
+            std::uint64_t opcodeCount=0;for(const auto& op:report->opcodes)opcodeCount+=op.count;
+            require(opcodeCount==report->instructionCount,"opcode counts did not match executed instruction total");
+            bool sawRecursiveFunction=false,sawLoop=false;
+            for(const auto& fn:report->functions)
+            {
+                if(fn.name.find("factorial")!=std::string::npos&&fn.calls>=5)sawRecursiveFunction=true;
+                if(fn.loopBackEdges>0)sawLoop=true;
+                require(fn.exclusiveNanoseconds<=fn.inclusiveNanoseconds,
+                        "function exclusive time exceeded inclusive time");
+                if(fn.calls)require(fn.minimumNanoseconds<=fn.maximumNanoseconds,
+                                    "function minimum time exceeded maximum time");
+            }
+            require(sawRecursiveFunction&&sawLoop,"profiler missed recursive calls or loop back-edges");
+            require(report->memory.totalAllocationCount>=1,"profiler missed array allocation statistics");
+            const auto json=wobble::profileReportJson(*report);
+            require(json.find("\"schemaVersion\": 1")!=std::string::npos&&
+                    json.find("\"opcodePairs\"")!=std::string::npos&&
+                    json.find("\"totalAllocations\"")!=std::string::npos,
+                    "profiler JSON omitted required schema sections");
+            require(wobble::formatProfileReport(*report).find("WobbleScript Runtime Profile")!=std::string::npos,
+                    "profiler terminal report was empty");
+        }
+        {
+            std::istringstream in;std::ostringstream out;
+            wobble::VirtualMachine vm(compile("namespace Main { class Program { void Main() { print(1); } } }"),in,out);
+            static_cast<void>(vm.run());
+            require(!vm.profilerReport().has_value(),"profiling disabled by default");
+        }
         const std::string quickenedDynamicFallback=R"(namespace Main { class Program { void Main() {
             var value = "text"; value += 1;
         } } })";

@@ -10,43 +10,43 @@
 <rect x="205" y="55" width="1.00" height="19" class="bar"/>
 <text x="212.0" y="69" class="value">0.63 MiB</text>
 <text x="193" y="99" text-anchor="end" class="label">C++</text>
-<rect x="205" y="84" width="3.98" height="19" class="bar"/>
+<rect x="205" y="84" width="4.00" height="19" class="bar"/>
 <text x="216.0" y="98" class="value">0.64 MiB</text>
 <text x="193" y="128" text-anchor="end" class="label">Rust</text>
-<rect x="205" y="113" width="18.08" height="19" class="bar"/>
-<text x="230.1" y="127" class="value">0.70 MiB</text>
+<rect x="205" y="113" width="18.16" height="19" class="bar"/>
+<text x="230.2" y="127" class="value">0.70 MiB</text>
 <text x="193" y="157" text-anchor="end" class="label">AWK</text>
-<rect x="205" y="142" width="50.61" height="19" class="bar"/>
-<text x="262.6" y="156" class="value">0.86 MiB</text>
+<rect x="205" y="142" width="50.84" height="19" class="bar"/>
+<text x="262.8" y="156" class="value">0.86 MiB</text>
 <text x="193" y="186" text-anchor="end" class="label">Perl</text>
-<rect x="205" y="171" width="225.95" height="19" class="bar"/>
-<text x="437.9" y="185" class="value">2.54 MiB</text>
+<rect x="205" y="171" width="226.22" height="19" class="bar"/>
+<text x="438.2" y="185" class="value">2.52 MiB</text>
 <text x="193" y="215" text-anchor="end" class="label">WobbleScript</text>
-<rect x="205" y="200" width="317.26" height="19" class="wobble"/>
-<text x="529.3" y="214" class="value">4.45 MiB</text>
+<rect x="205" y="200" width="318.70" height="19" class="wobble"/>
+<text x="530.7" y="214" class="value">4.45 MiB</text>
 <text x="193" y="244" text-anchor="end" class="label">Tcl</text>
-<rect x="205" y="229" width="324.76" height="19" class="bar"/>
-<text x="536.8" y="243" class="value">4.66 MiB</text>
+<rect x="205" y="229" width="324.60" height="19" class="bar"/>
+<text x="536.6" y="243" class="value">4.62 MiB</text>
 <text x="193" y="273" text-anchor="end" class="label">Python</text>
-<rect x="205" y="258" width="373.92" height="19" class="bar"/>
-<text x="585.9" y="272" class="value">6.32 MiB</text>
+<rect x="205" y="258" width="377.02" height="19" class="bar"/>
+<text x="589.0" y="272" class="value">6.37 MiB</text>
 <text x="193" y="302" text-anchor="end" class="label">Ruby</text>
-<rect x="205" y="287" width="477.88" height="19" class="bar"/>
-<text x="689.9" y="301" class="value">12.00 MiB</text>
+<rect x="205" y="287" width="480.11" height="19" class="bar"/>
+<text x="692.1" y="301" class="value">12.00 MiB</text>
 <text x="193" y="331" text-anchor="end" class="label">Java</text>
-<rect x="205" y="316" width="581.45" height="19" class="bar"/>
-<text x="793.4" y="330" class="value">22.73 MiB</text>
-<text x="193" y="360" text-anchor="end" class="label">C#</text>
-<rect x="205" y="345" width="622.24" height="19" class="bar"/>
-<text x="834.2" y="359" class="value">29.23 MiB</text>
-<text x="193" y="389" text-anchor="end" class="label">Visual Basic .NET</text>
-<rect x="205" y="374" width="622.65" height="19" class="bar"/>
-<text x="834.6" y="388" class="value">29.30 MiB</text>
-<text x="193" y="418" text-anchor="end" class="label">TypeScript</text>
-<rect x="205" y="403" width="645.00" height="19" class="bar"/>
-<text x="857.0" y="417" class="value">33.64 MiB</text>
-<text x="193" y="447" text-anchor="end" class="label">JavaScript</text>
+<rect x="205" y="316" width="583.14" height="19" class="bar"/>
+<text x="795.1" y="330" class="value">22.59 MiB</text>
+<text x="193" y="360" text-anchor="end" class="label">Visual Basic .NET</text>
+<rect x="205" y="345" width="622.97" height="19" class="bar"/>
+<text x="835.0" y="359" class="value">28.86 MiB</text>
+<text x="193" y="389" text-anchor="end" class="label">C#</text>
+<rect x="205" y="374" width="623.21" height="19" class="bar"/>
+<text x="835.2" y="388" class="value">28.90 MiB</text>
+<text x="193" y="418" text-anchor="end" class="label">JavaScript</text>
+<rect x="205" y="403" width="648.78" height="19" class="bar"/>
+<text x="860.8" y="417" class="value">33.81 MiB</text>
+<text x="193" y="447" text-anchor="end" class="label">TypeScript</text>
 <rect x="205" y="432" width="650.00" height="19" class="bar"/>
-<text x="862.0" y="446" class="value">34.69 MiB</text>
+<text x="862.0" y="446" class="value">34.07 MiB</text>
 <text x="24" y="493" class="note">5 runs; logarithmic bar scale. Runtime includes process startup; compile time excluded.</text>
 </svg>

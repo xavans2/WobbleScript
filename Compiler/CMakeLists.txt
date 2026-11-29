@@ -82,6 +82,7 @@ add_library(wobble_vm
     ../VM/Debugger/DebuggerCLI.cpp
     ../VM/Debugger/ExpressionEvaluator.cpp
     ../VM/Memory/MemoryManager.cpp
+    ../VM/Profiler/Profiler.cpp
     ../Runtime/Input/InputManager.cpp
     ../Runtime/HDI/HardwareDeviceInterface.cpp
     ../VM/Stack.cpp

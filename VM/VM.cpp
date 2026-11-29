@@ -59,6 +59,7 @@ VirtualMachine::VirtualMachine(std::shared_ptr<const Bytecode> bytecode,std::ist
     if(options_.maximumCallDepth==0)throw RuntimeError("Maximum call depth must be greater than zero.");
     if(bytecode_->entryFunctionId==NoFunction||bytecode_->entryFunctionId>=bytecode_->functions.size())
         throw RuntimeError("Bytecode has no valid entry function.");
+    if(options_.enableProfiler)profiler_=std::make_unique<RuntimeProfiler>(*bytecode_);
     prepareQuickInstructions();
     std::size_t count=0;
     for(const auto& global:bytecode_->globals)
@@ -67,6 +68,12 @@ VirtualMachine::VirtualMachine(std::shared_ptr<const Bytecode> bytecode,std::ist
         count=std::max(count,static_cast<std::size_t>(global.slot)+1);
     }
     globals_.resize(count);
+}
+
+std::optional<ProfileReport> VirtualMachine::profilerReport() const
+{
+    if(!profiler_)return std::nullopt;
+    return profiler_->snapshot(memory_.statistics());
 }
 
 SourceLocation VirtualMachine::location(const Instruction& instruction)const
@@ -587,6 +594,7 @@ void VirtualMachine::pushFrame(const std::uint32_t functionId,std::vector<Runtim
     CallFrame frame;frame.functionId=functionId;frame.instructionPointer=function.startInstruction;
     frame.instructionStart=function.startInstruction;
     frame.instructionEnd=static_cast<std::size_t>(function.startInstruction)+function.instructionCount;
+    if(profiler_)frame.profileStartedAt=profiler_->beginFunction(functionId);
     frame.returnInstructionPointer=frames_.empty()?0:frames_.back().instructionPointer;
     frame.operandStackBase=operandBase;frame.locals.resize(function.localCount);frame.callSite=loc;
     if(arguments.size()>frame.locals.size())throw RuntimeError("Function parameters exceed local slot metadata.",loc);
@@ -619,6 +627,19 @@ void VirtualMachine::dispatchInputEvents(const SourceLocation& loc)
     else static_cast<void>(inputManager_.takeScrollEvents());
     if(inputManager_.takeQuitEvent())
         for(const auto callbackId:quitCallbackIds_)pendingCallbacks_.push_back({callbackId,{}});
+}
+
+void VirtualMachine::finishActiveProfileFrames() noexcept
+{
+    if(!profiler_)return;
+    while(!frames_.empty())
+    {
+        const auto& active=frames_.back();
+        const auto elapsed=profiler_->finishFunction(active.functionId,active.profileStartedAt,
+                                                      active.profileChildNanoseconds);
+        frames_.pop_back();
+        if(!frames_.empty())frames_.back().profileChildNanoseconds+=elapsed;
+    }
 }
 
 void VirtualMachine::invokeNative(const FunctionMetadata& function,std::vector<RuntimeValue> arguments,const SourceLocation& loc)
@@ -862,7 +883,14 @@ void VirtualMachine::call(const Instruction& instruction,const SourceLocation& l
     std::vector<RuntimeValue> args(argumentCount);
     for(std::size_t i=argumentCount;i>0;--i)args[i-1]=pop(loc);
     const std::size_t base=stack_.size();
-    if(target.isNative)invokeNative(target,std::move(args),loc);
+    if(target.isNative)
+    {
+        if(!profiler_){invokeNative(target,std::move(args),loc);return;}
+        const auto started=profiler_->beginFunction(functionId);
+        try{invokeNative(target,std::move(args),loc);}
+        catch(...){static_cast<void>(profiler_->finishFunction(functionId,started,0));throw;}
+        static_cast<void>(profiler_->finishFunction(functionId,started,0));
+    }
     else pushFrame(functionId,std::move(args),base,loc);
 }
 
@@ -878,6 +906,12 @@ void VirtualMachine::returnFrom(const Instruction& instruction,const SourceLocat
     if(!hasValue&&returnType!="void")throw RuntimeError("Non-void function returned without a value.",loc);
     RuntimeValue returned;if(hasValue)returned=pop(loc);
     if(frames_.back().functionId==activeEventCallbackId_)activeEventCallbackId_=NoFunction;
+    if(profiler_)
+    {
+        auto& active=frames_.back();
+        const auto elapsed=profiler_->finishFunction(active.functionId,active.profileStartedAt,active.profileChildNanoseconds);
+        if(frames_.size()>1)frames_[frames_.size()-2].profileChildNanoseconds+=elapsed;
+    }
     const std::size_t base=frames_.back().operandStackBase;
     stack_.discardTo(base,loc);frames_.pop_back();
     if(frames_.empty()){result_=std::move(returned);halted_=true;return;}
@@ -941,11 +975,16 @@ void VirtualMachine::execute(const Instruction& instruction,const SourceLocation
         const auto target=arg(0);const auto& frame=frames_.back();
         if(target<frame.instructionStart||target>=frame.instructionEnd)throw RuntimeError("Invalid jump target.",loc);
         bool take=true;if(instruction.opcode!=Opcode::Jump){const bool condition=isTruthy(pop(loc),loc);take=instruction.opcode==Opcode::JumpIfTrue?condition:!condition;}
-        if(take)frames_.back().instructionPointer=target;return;
+        if(take)
+        {
+            if(profiler_&&target<=frame.instructionPointer-1)profiler_->recordLoopBackEdge(frame.functionId);
+            frames_.back().instructionPointer=target;
+        }
+        return;
     }
     case Opcode::Call:call(instruction,loc);return;
     case Opcode::Return:returnFrom(instruction,loc);return;
-    case Opcode::Halt:halted_=true;frames_.clear();return;
+    case Opcode::Halt:halted_=true;finishActiveProfileFrames();frames_.clear();return;
     case Opcode::NewObject:
     {
         const auto classId=arg(0);if(classId>=bytecode_->classes.size())throw RuntimeError("Invalid class ID.",loc);
@@ -1066,6 +1105,64 @@ void VirtualMachine::execute(const Instruction& instruction,const SourceLocation
     throw RuntimeError("Invalid opcode.",loc);
 }
 
+template<bool Profiled>
+void VirtualMachine::executeLoop()
+{
+    RuntimeProfiler* const activeProfiler=profiler_.get();
+    if constexpr(Profiled)if(!activeProfiler)throw RuntimeError("Profiled execution path has no profiler.");
+    while(!halted_)
+    {
+        if(options_.cancellationToken.stop_requested())
+            throw RuntimeError("Execution context cancellation requested.",lastLocation_);
+        if(activeEventCallbackId_==NoFunction&&!pendingCallbacks_.empty())
+        {auto pending=std::move(pendingCallbacks_.front());pendingCallbacks_.pop_front();activeEventCallbackId_=pending.functionId;pushFrame(pending.functionId,std::move(pending.arguments),stack_.size(),lastLocation_);}
+        if(frames_.empty())throw RuntimeError("VM stopped without returning from its entry function.");
+        auto& frame=frames_.back();
+        if(frame.instructionPointer<frame.instructionStart||frame.instructionPointer>=frame.instructionEnd)
+            throw RuntimeError("Instruction pointer left function range.",lastLocation_);
+        const std::size_t instructionIndex=frame.instructionPointer;
+        const auto& instruction=bytecode_->instructions[instructionIndex];
+        setCurrentInstructionLocation(instruction);
+        if(debugger_)
+        {
+            lastLocation_=currentInstructionLocation_;
+            lastDebugPoint_={instructionIndex,frames_.size(),frame.functionId,currentInstructionLocation_};
+            if(debugger_->shouldPause(lastDebugPoint_,[this](const std::string& expression)
+            {
+                const auto value=evaluateDebugExpression(expression);
+                if(!value.isBoolean())throw RuntimeError("Conditional breakpoint expression must evaluate to bool.",lastLocation_);
+                return std::get<bool>(value.storage());
+            }))
+            {
+                const auto action=debugger_->pause(debugSnapshot(),lastDebugPoint_);
+                if(action==DebugAction::Stop||action==DebugAction::Restart)
+                {
+                    halted_=true;debuggerStop_=action==DebugAction::Stop;
+                    if(action==DebugAction::Stop)
+                    {finishActiveProfileFrames();frames_.clear();stack_.discardTo(0,lastLocation_);heap_.clear();}
+                    break;
+                }
+            }
+        }
+        ++frame.instructionPointer;
+        const auto& quick=quickInstructions_[instructionIndex];
+        if constexpr(Profiled)
+        {
+            const auto started=RuntimeProfiler::timestamp();
+            try{execute(instruction,currentInstructionLocation_);}
+            catch(...)
+            {
+                activeProfiler->recordInstruction(instruction.opcode,RuntimeProfiler::timestamp()-started);
+                throw;
+            }
+            activeProfiler->recordInstruction(instruction.opcode,RuntimeProfiler::timestamp()-started);
+        }
+        else if(!debugger_&&quick.kind!=QuickInstruction::Kind::None)
+            executeQuickInstruction(quick,instructionIndex);
+        else execute(instruction,currentInstructionLocation_);
+    }
+}
+
 RuntimeValue VirtualMachine::run()
 {
     if(hasRun_)throw RuntimeError("A VM instance can only run once.");hasRun_=true;
@@ -1073,52 +1170,16 @@ RuntimeValue VirtualMachine::run()
     if(entry.isNative||entry.parameterCount!=0||entry.hasReceiver)throw RuntimeError("Invalid entry function metadata.");
     try
     {
+        if(profiler_)profiler_->beginExecution();
         pushFrame(entry.id,{},0,{});
         if(debugger_)debugger_->setState(DebuggerState::Running);
-        while(!halted_)
-        {
-            if(options_.cancellationToken.stop_requested())
-                throw RuntimeError("Execution context cancellation requested.",lastLocation_);
-            if(activeEventCallbackId_==NoFunction&&!pendingCallbacks_.empty())
-            {auto pending=std::move(pendingCallbacks_.front());pendingCallbacks_.pop_front();activeEventCallbackId_=pending.functionId;pushFrame(pending.functionId,std::move(pending.arguments),stack_.size(),lastLocation_);}
-            if(frames_.empty())throw RuntimeError("VM stopped without returning from its entry function.");
-            auto& frame=frames_.back();
-            if(frame.instructionPointer<frame.instructionStart||frame.instructionPointer>=frame.instructionEnd)
-                throw RuntimeError("Instruction pointer left function range.",lastLocation_);
-            const std::size_t instructionIndex=frame.instructionPointer;
-            const auto& instruction=bytecode_->instructions[instructionIndex];
-            setCurrentInstructionLocation(instruction);
-            if(debugger_)
-            {
-                lastLocation_=currentInstructionLocation_;
-                lastDebugPoint_={instructionIndex,frames_.size(),frame.functionId,currentInstructionLocation_};
-                if(debugger_->shouldPause(lastDebugPoint_,[this](const std::string& expression)
-                {
-                    const auto value=evaluateDebugExpression(expression);
-                    if(!value.isBoolean())throw RuntimeError("Conditional breakpoint expression must evaluate to bool.",lastLocation_);
-                    return std::get<bool>(value.storage());
-                }))
-                {
-                    const auto action=debugger_->pause(debugSnapshot(),lastDebugPoint_);
-                    if(action==DebugAction::Stop||action==DebugAction::Restart)
-                    {
-                        halted_=true;debuggerStop_=action==DebugAction::Stop;
-                        if(action==DebugAction::Stop)
-                        {frames_.clear();stack_.discardTo(0,lastLocation_);heap_.clear();}
-                        break;
-                    }
-                }
-            }
-            ++frame.instructionPointer;
-            const auto& quick=quickInstructions_[instructionIndex];
-            if(!debugger_&&quick.kind!=QuickInstruction::Kind::None)
-                executeQuickInstruction(quick,instructionIndex);
-            else execute(instruction,currentInstructionLocation_);
-        }
+        if(profiler_)executeLoop<true>();
+        else executeLoop<false>();
     }
     catch(const RuntimeError& error)
     {
         halted_=true;lastLocation_=error.location();
+        finishActiveProfileFrames();
         RuntimeError contextual(error.description()+executionContextSuffix(options_.executionContextId),error.location());
         if(debugger_)
         {
@@ -1133,6 +1194,7 @@ RuntimeValue VirtualMachine::run()
         lastLocation_=currentInstructionLocation_;
         halted_=true;RuntimeError wrapped(std::string("VM runtime failure: ")+error.what()+
             executionContextSuffix(options_.executionContextId),lastLocation_);
+        finishActiveProfileFrames();
         if(debugger_)
         {
             auto snapshot=debugSnapshot(wrapped.description());snapshot.state=DebuggerState::Exception;
@@ -1141,9 +1203,11 @@ RuntimeValue VirtualMachine::run()
         else {frames_.clear();stack_.discardTo(0,lastLocation_);heap_.clear();}
         throw wrapped;
     }
+    finishActiveProfileFrames();
     lastLocation_=currentInstructionLocation_;
     if(bytecode_->mmEnabled&&!debuggerStop_)collectGarbage(lastLocation_);
     if(debugger_&&!debugger_->restartRequested()&&!debuggerStop_)debugger_->setState(DebuggerState::Terminated);
+    if(profiler_)profiler_->endExecution();
     return result_;
 }
 }

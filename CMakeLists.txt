@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/version.txt" WOBBLESCRIPT_VERSION LIMIT_COUNT 1)
 if(NOT WOBBLESCRIPT_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
-    message(FATAL_ERROR "VERSION must contain a semantic version such as 26.0.4")
+    message(FATAL_ERROR "VERSION must contain a semantic version such as 26.0.5")
 endif()
 project(WobbleScript VERSION "${WOBBLESCRIPT_VERSION}" LANGUAGES CXX)
 
@@ -38,6 +38,7 @@ install(FILES README.md Documentation/QUICKSTART.md Documentation/PLATFORMS.md D
     Documentation/RELEASES.md Compiler/Bytecode/WBC_FORMAT.md
     VM/README.md VM/Debugger/README.md VM/CONCURRENCY.md Compiler/Optimizer/README.md
     DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript/docs")
+install(FILES VM/Profiler/README.md DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript/docs/profiler")
 install(FILES EditorSupport/vscode/README.md DESTINATION "${CMAKE_INSTALL_DATADIR}/wobblescript/docs/vscode")
 install(FILES cmake/version.txt DESTINATION . RENAME version.txt)
 install(FILES SDK/README.md DESTINATION .)

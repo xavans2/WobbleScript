@@ -68,7 +68,7 @@ int usage(const char* exe)
              <<" compile <source.wbs> [-o output.wbc] [-O0|-O1|-O2|-O3] [--verbose-opt]\n       "<<exe
              <<" build <project-directory|project.wbsproj> [--debug|--release] [-O0|-O1|-O2|-O3]\n       "<<exe
              <<" debug <source.wbs|project-directory|program.wbc>\n       "<<exe
-             <<" disassemble <input.wbc>\n       "<<exe<<" run <program.wbc|program.wbs|project-directory> [--memory-stats]\n       "<<exe
+             <<" disassemble <input.wbc>\n       "<<exe<<" run <program.wbc|program.wbs|project-directory> [--memory-stats] [--profile[-all|-functions|-opcodes|-memory|-threads]] [--profile-json <file>]\n       "<<exe
              <<" new <project-name> [--template console|windowed|empty]\n       "<<exe<<" doctor\n       "<<exe<<" clean [project-directory|project.wbsproj]\n       "<<exe<<" --version | --help\n";
     std::cerr<<"       "<<exe<<" install|add|remove|update|restore|list|search|info|pack|publish|cache|check ...\n";
     return 2;
@@ -232,7 +232,8 @@ int compileFile(const std::string& input,const std::string& output,
     return 0;
 }
 
-int runFile(const std::string& path,const bool showMemoryStats)
+int runFile(const std::string& path,const bool showMemoryStats,const bool enableProfile,
+            const wobble::ProfileDisplayOptions profileSections,const std::string& profileJsonPath)
 {
     wobble::Bytecode bytecode;
     const std::filesystem::path sourcePath(path);
@@ -248,7 +249,25 @@ int runFile(const std::string& path,const bool showMemoryStats)
         bytecode=wobble::BytecodeReader::readFile(path);
     else
     {std::cerr<<"run expects a .wbs source file or .wbc bytecode file.\n";return 2;}
-    wobble::VirtualMachine machine(std::move(bytecode));static_cast<void>(machine.run());
+    wobble::VMOptions options;options.enableProfiler=enableProfile;
+    wobble::VirtualMachine machine(std::move(bytecode),std::cin,std::cout,options);
+    const auto writeProfile=[&]
+    {
+        const auto profile=machine.profilerReport();
+        if(!profile)return;
+        if(!profileJsonPath.empty())
+        {
+            std::ofstream json(profileJsonPath,std::ios::binary);
+            if(!json)throw std::runtime_error("Could not create profiler JSON output: "+profileJsonPath);
+            json<<wobble::profileReportJson(*profile);
+            if(!json)throw std::runtime_error("Could not write profiler JSON output: "+profileJsonPath);
+        }
+        std::cerr<<wobble::formatProfileReport(*profile,profileSections);
+        if(!profileJsonPath.empty())std::cerr<<"Profile JSON written to "<<profileJsonPath<<'\n';
+    };
+    try{static_cast<void>(machine.run());}
+    catch(...){writeProfile();throw;}
+    writeProfile();
     if(showMemoryStats)
     {
         const auto& s=machine.memoryStatistics();
@@ -389,8 +408,34 @@ int main(const int argc,char* argv[])
         }
         if(argc==3&&std::string(argv[1])=="disassemble")
         {const auto code=wobble::BytecodeReader::readFile(argv[2]);wobble::Disassembler::write(code,std::cout);return 0;}
-        if(argc>=3&&argc<=4&&std::string(argv[1])=="run")
-        {const bool stats=argc==4&&std::string(argv[3])=="--memory-stats";if(argc==4&&!stats)return usage(argv[0]);return runFile(argv[2],stats);}
+        if(argc>=3&&std::string(argv[1])=="run")
+        {
+            bool stats=false,profile=false,profileSelectorSeen=false;
+            wobble::ProfileDisplayOptions sections;
+            std::string profileJson;
+            for(int i=3;i<argc;++i)
+            {
+                const std::string option=argv[i];
+                if(option=="--memory-stats")stats=true;
+                else if(option=="--profile"||option=="--profile-all")
+                {profile=true;profileSelectorSeen=false;sections={true,true,true,true};}
+                else if(option=="--profile-functions"||option=="--profile-opcodes"||option=="--profile-memory"||option=="--profile-threads")
+                {
+                    profile=true;
+                    if(!profileSelectorSeen){sections={false,false,false,false};profileSelectorSeen=true;}
+                    if(option=="--profile-functions")sections.functions=true;
+                    else if(option=="--profile-opcodes")sections.opcodes=true;
+                    else if(option=="--profile-memory")sections.memory=true;
+                    else sections.threads=true;
+                }
+                else if(option=="--profile-json"&&i+1<argc){profile=true;profileJson=argv[++i];}
+                else if(option.rfind("--profile-json=",0)==0){profile=true;profileJson=option.substr(15);}
+                else return usage(argv[0]);
+            }
+            if(profile&&!profileSelectorSeen&&sections.functions==false&&sections.opcodes==false&&sections.memory==false&&sections.threads==false)
+                sections={true,true,true,true};
+            return runFile(argv[2],stats,profile,sections,profileJson);
+        }
 
         std::string command="lexer";int path=1;
         if(argc>=3&&(std::string(argv[1])=="lexer"||std::string(argv[1])=="parse"||std::string(argv[1])=="check"))

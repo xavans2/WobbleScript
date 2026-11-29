@@ -246,6 +246,36 @@ namespace Main { class Program { void Main() { int i = 0; while (i < 100000000) 
     require(cancelledVm.status() == wobble::ExecutionStatus::Cancelled,
             "cancelled bytecode context has the wrong status");
 }
+
+void testSchedulerProfilerIntegration()
+{
+    const auto program=compile("namespace Main { class Program { void Main() { int i = 0; while (i < 100) { i++; } print(i); } } }");
+    wobble::ExecutionScheduler scheduler({2,2,wobble::ShutdownPolicy::Drain});
+    wobble::VMOptions options;options.enableProfiler=true;
+    auto first=scheduler.submitProgram(program,{},options);
+    auto second=scheduler.submitProgram(program,{},options);
+    static_cast<void>(first.get());static_cast<void>(second.get());
+    for(const auto* task:{&first,&second})
+    {
+        const auto report=task->profilerReport();
+        require(report.has_value()&&report->instructionCount>0,
+                "scheduler handle did not expose its VM thread-local profile");
+        require(!report->threadId.empty(),"worker VM profile did not identify its execution thread");
+        require(task->queueWaitNanoseconds()>0&&task->taskDurationNanoseconds()>0,
+                "execution handle did not report per-task queue wait and execution duration");
+    }
+    const auto stats=scheduler.statistics();
+    std::uint64_t starts=0,completions=0,busy=0,idle=0;
+    for(const auto& worker:stats.workers)
+    {starts+=worker.tasksStarted;completions+=worker.tasksCompleted;busy+=worker.busyNanoseconds;idle+=worker.idleNanoseconds;}
+    require(starts==2&&completions==2&&busy>0,
+            "scheduler did not report per-worker task and busy-time statistics");
+    require(stats.totalTaskNanoseconds==busy&&stats.totalWorkerIdleNanoseconds==idle,
+            "scheduler aggregate thread timing did not match worker totals");
+    for(const auto& worker:stats.workers)
+        require(worker.utilizationPercent>=0.0&&worker.utilizationPercent<=100.0,
+                "scheduler reported invalid worker utilization");
+}
 } // namespace
 
 int main()
@@ -259,6 +289,7 @@ int main()
         testDebuggerContextIdentity();
         testCancellationAndShutdown();
         testManagedMemoryAndCancellationInsideVm();
+        testSchedulerProfilerIntegration();
         std::cout << "All concurrency tests passed.\n";
     }
     catch (const std::exception& error)

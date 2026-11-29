@@ -16,6 +16,8 @@ struct CallFrame
     std::size_t instructionEnd = 0;
     std::size_t returnInstructionPointer = 0;
     std::size_t operandStackBase = 0;
+    std::uint64_t profileStartedAt = 0;
+    std::uint64_t profileChildNanoseconds = 0;
     std::vector<RuntimeValue> locals;
     SourceLocation callSite;
 };

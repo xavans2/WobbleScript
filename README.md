@@ -5,32 +5,16 @@ The project includes a native C++20 compiler, a bytecode format and virtual
 machine, a package manager, a command-line debugger, and editor support for
 Visual Studio Code and Cursor.
 
-The current version is **26.0.4**, using the `year.major.minor` scheme: 2026,
-major version 0, minor release 4. WobbleScript is under active development, so
+The current version is **26.0.5**, using the `year.major.minor` scheme: 2026,
+major version 0, minor release 5. WobbleScript is under active development, so
 language and tool behavior may change between releases.
 
 ## Download the SDK
 
-These 26.0.4 SDKs were built from the updated sources by [GitHub Actions](https://github.com/xavans2/WobbleScript/actions/runs/46258120611).
-Choose the matching artifact below. Each artifact contains the SDK archive and
-its SHA-256 checksum. GitHub retains Actions artifacts for 90 days; there is no
-permanent GitHub Release download for this version yet.
-
-| Platform | SDK archive | Actions artifact |
-| --- | --- | --- |
-| Windows x64 | ZIP | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46258120611/artifacts/15309346220) |
-| Windows ARM64 | ZIP | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46258120611/artifacts/15309216783) |
-| macOS Intel (x64) | ZIP or TAR.GZ | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46258120611/artifacts/15308424681) |
-| macOS Apple Silicon (ARM64) | ZIP or TAR.GZ | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46258120611/artifacts/15309275722) |
-| Linux x64 | TAR.GZ | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46258120611/artifacts/15309041294) |
-| Linux ARM64 | TAR.GZ | [Download](https://github.com/xavans2/WobbleScript/actions/runs/46258120611/artifacts/15309181010) |
-
-**CI status:** the Windows x64 compiler and SDK package build, but the workflow
-currently reports a failing `ModuleTests` test. The Windows ARM64 SDK is
-cross-built on a Windows x64 runner, so its ARM64 test programs are not run.
-Linux and macOS jobs, including their tests, passed for this build. See the
-[workflow run](https://github.com/xavans2/WobbleScript/actions/runs/46258120611)
-for job details.
+The 26.0.5 SDKs and VS Code package are built by the cross-platform workflow.
+Open the [latest GitHub Actions run](https://github.com/xavans2/WobbleScript/actions/workflows/ci.yml)
+to download its platform artifacts and SHA-256 checksums. Artifacts are retained
+for 90 days; permanent GitHub Release downloads are not available yet.
 
 For extraction, PATH setup, and platform notes, see the
 [SDK quick start](Documentation/QUICKSTART.md).
@@ -101,19 +85,35 @@ specializes common bytecode patterns:
 - Operand stack `push`, `pop`, and `peek` operations are inline, removing
   out-of-line calls from frequent VM operations while retaining bounds checks.
 
-On the same 250,000-iteration integer workload, WobbleScript's median fell
-from 0.055461 s to 0.047152 s (about 15% faster). The latest run compares
-WobbleScript with 13 other languages; each result is the median of five runs
-on an Intel Mac. Process startup is included and compilation is excluded.
+The latest cross-language run measured 0.048508 s for WobbleScript and
+0.083012 s for Python (1.71× faster on this workload). Each result is the
+median of five runs on an Intel Mac; process startup is included and
+compilation is excluded. A separate paired comparison alternated 30 runs of
+the 26.0.4 and 26.0.5 binaries on the same machine: 26.0.4 measured 0.047696 s
+and 26.0.5 measured 0.046949 s, a 1.57% improvement. Both runs returned the
+same checksum, `1330331766`; median peak RSS was 4,673,536 and 4,677,632 bytes
+respectively. The previous unquickened measurement was 0.055461 s; quickening
+was already present in 26.0.4. See the [paired results](benchmarks/results/version-comparison.json).
 
 | Language | Median runtime | Comparison |
 | --- | ---: | --- |
-| WobbleScript | 0.047152 s | baseline |
-| Python | 0.082338 s | WobbleScript is about 1.75× faster |
-| C | 0.007798 s | about 6.05× faster than WobbleScript |
+| WobbleScript | 0.048508 s | baseline |
+| Python | 0.083012 s | WobbleScript is about 1.71× faster |
+| C++ | 0.007332 s | about 6.62× faster than WobbleScript |
+| C | 0.007272 s | about 6.67× faster than WobbleScript |
 
-All 12 project tests passed after these VM changes. These numbers describe one
-workload on one machine, not overall language performance.
+All 12 project tests passed after these VM changes. The profiler measured
+5,250,048 dispatches for the matching checksum. `PUSH_INT` and `LOAD_LOCAL`
+were the most frequent and expensive opcodes; `LOAD_LOCAL -> PUSH_INT` was the
+most common adjacent pair (750,006 occurrences). These hot sequences are
+handled by the existing guarded quickening. The final normal-path loop uses a
+separate compile-time profiled/unprofiled path, so normal dispatch avoids a
+profiler check on each instruction. The instrumented profile run took 867.823
+ms and is for diagnosis only. The full [benchmark report](benchmarks/results/README.md)
+also records a separate 0.029846 s CLI startup probe and the profiler JSON.
+
+These numbers describe one workload on one machine, not overall language
+performance.
 
 ![Runtime comparison chart](benchmarks/results/runtime.svg)
 
@@ -126,6 +126,16 @@ The 24-language comparison is incomplete: 11 toolchains were not available or
 could not be built on this Intel Mac. See the [full benchmark report](benchmarks/results/README.md),
 [raw measurements](benchmarks/results/results.csv), and [reproduction script](benchmarks/run.py)
 for methodology, missing languages, and per-language results.
+
+## Runtime profiler
+
+Profile a WobbleScript program with `wobble run program.wbs --profile`. Use
+`--profile-functions`, `--profile-opcodes`, `--profile-memory`, or
+`--profile-threads` for selected report sections; `--profile-all` prints the
+complete report. Add `--profile-json profile.json` to export schema-versioned
+data. Profiling is disabled by default and bypasses quickened bytecode while it
+collects exact opcode counts. See the [profiler guide](VM/Profiler/README.md)
+for report fields, overhead, and scheduler metrics.
 
 ## VS Code and Cursor
 

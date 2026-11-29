@@ -99,7 +99,7 @@ remain supported:
 ```json
 {
   "name": "MyGame",
-  "version": "26.0.4",
+  "version": "26.0.5",
   "entry": "Main.wbs",
   "sourceDirectories": ["."],
   "output": "Build/MyGame.wbc",

@@ -1,6 +1,6 @@
 {
   "machine": "Darwin Toms-MacBook-Intel.local 25.5.0 Darwin Kernel Version 25.5.0: Mon Apr 27 20:31:18 PDT 2026; root:xnu-12377.121.6~2/RELEASE_X86_64 x86_64",
-  "date_utc": "2026-11-29T13:59:00Z",
+  "date_utc": "2026-11-29T14:45:36Z",
   "iterations": 250000,
   "repeats": 5,
   "workload": "250000 bounded int64 add/branch recurrence iterations; same expected final value",
@@ -17,7 +17,22 @@
     "Ruby": "ruby 2.6.10p210 (2022-04-12 revision 67958) [universal.x86_64-darwin25]",
     "Swift": "Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)",
     "Perl": "This is perl 5, version 34, subversion 1 (v5.34.1) built for darwin-thread-multi-2level",
-    "WobbleScript": "WobbleScript 26.0.4"
+    "WobbleScript": "WobbleScript 26.0.5"
+  },
+  "wobblescript_startup": {
+    "command": "WobbleScript --version",
+    "median_seconds": 0.029846024001017213,
+    "min_seconds": 0.027935599006013945,
+    "max_seconds": 0.030893527989974245,
+    "median_peak_rss_bytes": 4407296,
+    "repeats": 5,
+    "note": "Standalone CLI process startup probe; excludes the benchmark workload."
+  },
+  "profile_run": {
+    "file": "profiler.json",
+    "instruction_count": 5250048,
+    "measured_runtime_nanoseconds": 867822930,
+    "checksum": "1330331766"
   },
   "comparison_set": [
     "Python",
@@ -48,15 +63,15 @@
   "unavailable_languages": [
     {
       "language": "Swift",
-      "reason": "command failed (1): swiftc -O /var/folders/tk/flvy9xnx27x76vjkd3dm489r0000gn/T/wobble-bench-baep4lwx/swift/main.swift -o /var/folders/tk/flvy9xnx27x76vjkd3dm489r0000gn/T/wobble-bench-baep4lwx/bin/swift"
+      "reason": "command failed (1): swiftc -O /var/folders/tk/flvy9xnx27x76vjkd3dm489r0000gn/T/wobble-bench-5z9yanzp/swift/main.swift -o /var/folders/tk/flvy9xnx27x76vjkd3dm489r0000gn/T/wobble-bench-5z9yanzp/bin/swift"
     }
   ],
   "results": [
     {
       "language": "C",
-      "median_seconds": 0.007798456004820764,
-      "min_seconds": 0.007172302022809163,
-      "max_seconds": 0.6312763940077275,
+      "median_seconds": 0.007271865993971005,
+      "min_seconds": 0.006830072001321241,
+      "max_seconds": 0.6439366140111815,
       "median_peak_rss_bytes": 659456,
       "repeats": 5,
       "iterations": 250000,
@@ -64,9 +79,9 @@
     },
     {
       "language": "C++",
-      "median_seconds": 0.00784969498636201,
-      "min_seconds": 0.006859301007352769,
-      "max_seconds": 0.5111400859896094,
+      "median_seconds": 0.007332210021559149,
+      "min_seconds": 0.007118264999007806,
+      "max_seconds": 0.6063274340122007,
       "median_peak_rss_bytes": 675840,
       "repeats": 5,
       "iterations": 250000,
@@ -74,9 +89,9 @@
     },
     {
       "language": "Rust",
-      "median_seconds": 0.008149333007168025,
-      "min_seconds": 0.00751063899951987,
-      "max_seconds": 0.5350675020017661,
+      "median_seconds": 0.008026280003832653,
+      "min_seconds": 0.007647508988156915,
+      "max_seconds": 0.5105069419951178,
       "median_peak_rss_bytes": 737280,
       "repeats": 5,
       "iterations": 250000,
@@ -84,99 +99,99 @@
     },
     {
       "language": "Java",
-      "median_seconds": 0.30440068198367953,
-      "min_seconds": 0.28344121598638594,
-      "max_seconds": 0.46269161999225616,
-      "median_peak_rss_bytes": 23830528,
+      "median_seconds": 0.30328494898276404,
+      "min_seconds": 0.29393227002583444,
+      "max_seconds": 0.305745690013282,
+      "median_peak_rss_bytes": 23691264,
       "repeats": 5,
       "iterations": 250000,
       "result": "1330331766"
     },
     {
       "language": "C#",
-      "median_seconds": 0.0992895349918399,
-      "min_seconds": 0.09477041900390759,
-      "max_seconds": 0.16893218900077045,
-      "median_peak_rss_bytes": 30650368,
+      "median_seconds": 0.09724369097966701,
+      "min_seconds": 0.09274016300332732,
+      "max_seconds": 0.13494370199623518,
+      "median_peak_rss_bytes": 30302208,
       "repeats": 5,
       "iterations": 250000,
       "result": "1330331766"
     },
     {
       "language": "Visual Basic .NET",
-      "median_seconds": 0.09927912900457159,
-      "min_seconds": 0.09568019199650735,
-      "max_seconds": 0.10205296499771066,
-      "median_peak_rss_bytes": 30728192,
+      "median_seconds": 0.09230866000871174,
+      "min_seconds": 0.09185562399215996,
+      "max_seconds": 0.09495081900968216,
+      "median_peak_rss_bytes": 30257152,
       "repeats": 5,
       "iterations": 250000,
       "result": "1330331766"
     },
     {
       "language": "JavaScript",
-      "median_seconds": 0.09696847799932584,
-      "min_seconds": 0.09132925601443276,
-      "max_seconds": 0.11081789698801003,
-      "median_peak_rss_bytes": 36376576,
+      "median_seconds": 0.09334632699028589,
+      "min_seconds": 0.0919771250046324,
+      "max_seconds": 0.10079801199026406,
+      "median_peak_rss_bytes": 35454976,
       "repeats": 5,
       "iterations": 250000,
       "result": "1330331766"
     },
     {
       "language": "TypeScript",
-      "median_seconds": 0.08855204601422884,
-      "min_seconds": 0.08795422600815073,
-      "max_seconds": 0.09232475797762163,
-      "median_peak_rss_bytes": 35270656,
+      "median_seconds": 0.0920678699912969,
+      "min_seconds": 0.0917589940072503,
+      "max_seconds": 0.09311130200512707,
+      "median_peak_rss_bytes": 35721216,
       "repeats": 5,
       "iterations": 250000,
       "result": "1330331766"
     },
     {
       "language": "Python",
-      "median_seconds": 0.08233800600282848,
-      "min_seconds": 0.07820497400825843,
-      "max_seconds": 0.08427031300379895,
-      "median_peak_rss_bytes": 6623232,
+      "median_seconds": 0.08301192001090385,
+      "min_seconds": 0.08199566000257619,
+      "max_seconds": 0.08425361599074677,
+      "median_peak_rss_bytes": 6680576,
       "repeats": 5,
       "iterations": 250000,
       "result": "1330331766"
     },
     {
       "language": "Ruby",
-      "median_seconds": 0.17348007200052962,
-      "min_seconds": 0.16968081399681978,
-      "max_seconds": 0.20097765998798423,
-      "median_peak_rss_bytes": 12578816,
+      "median_seconds": 0.18869433598592877,
+      "min_seconds": 0.17948965801042505,
+      "max_seconds": 0.191578979982296,
+      "median_peak_rss_bytes": 12582912,
       "repeats": 5,
       "iterations": 250000,
       "result": "1330331766"
     },
     {
       "language": "Perl",
-      "median_seconds": 0.029357915016589686,
-      "min_seconds": 0.029189152002800256,
-      "max_seconds": 0.03965081099886447,
-      "median_peak_rss_bytes": 2658304,
+      "median_seconds": 0.028934581991052255,
+      "min_seconds": 0.02885488499305211,
+      "max_seconds": 0.03197683300822973,
+      "median_peak_rss_bytes": 2646016,
       "repeats": 5,
       "iterations": 250000,
       "result": "1330331766"
     },
     {
       "language": "Tcl",
-      "median_seconds": 0.2993771379988175,
-      "min_seconds": 0.29662321601063013,
-      "max_seconds": 0.30388603499159217,
-      "median_peak_rss_bytes": 4890624,
+      "median_seconds": 0.292763339006342,
+      "min_seconds": 0.2917097249883227,
+      "max_seconds": 0.3386726600001566,
+      "median_peak_rss_bytes": 4841472,
       "repeats": 5,
       "iterations": 250000,
       "result": "1330331766"
     },
     {
       "language": "AWK",
-      "median_seconds": 0.03413069201633334,
-      "min_seconds": 0.03398669001762755,
-      "max_seconds": 0.037617330002831295,
+      "median_seconds": 0.0348625429905951,
+      "min_seconds": 0.03457978801452555,
+      "max_seconds": 0.037815015995875,
       "median_peak_rss_bytes": 901120,
       "repeats": 5,
       "iterations": 250000,
@@ -184,9 +199,9 @@
     },
     {
       "language": "WobbleScript",
-      "median_seconds": 0.047152177983662114,
-      "min_seconds": 0.046370462980121374,
-      "max_seconds": 0.04886074899695814,
+      "median_seconds": 0.048507975006941706,
+      "min_seconds": 0.04809095899690874,
+      "max_seconds": 0.04880984401097521,
       "median_peak_rss_bytes": 4669440,
       "repeats": 5,
       "iterations": 250000,
@@ -208,7 +223,7 @@
     },
     {
       "language": "Swift",
-      "reason": "command failed (1): swiftc -O /var/folders/tk/flvy9xnx27x76vjkd3dm489r0000gn/T/wobble-bench-baep4lwx/swift/main.swift -o /var/folders/tk/flvy9xnx27x76vjkd3dm489r0000gn/T/wobble-bench-baep4lwx/bin/swift"
+      "reason": "command failed (1): swiftc -O /var/folders/tk/flvy9xnx27x76vjkd3dm489r0000gn/T/wobble-bench-5z9yanzp/swift/main.swift -o /var/folders/tk/flvy9xnx27x76vjkd3dm489r0000gn/T/wobble-bench-5z9yanzp/bin/swift"
     },
     {
       "language": "R",

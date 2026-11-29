@@ -57,6 +57,25 @@ def median_run(label, cmd, cwd=None):
             "repeats": REPEATS, "iterations": N, "result": outputs[0]}
 
 
+def wobble_startup():
+    times, rss_values, versions = [], [], []
+    for _ in range(REPEATS):
+        p = subprocess.run([sys.executable, str(ROOT / "benchmarks/measure_child.py"),
+                            str(WOBBLE_CLI), "--version"], text=True, capture_output=True, timeout=30)
+        if p.returncode:
+            raise RuntimeError(f"WobbleScript startup probe failed:\n{p.stdout}\n{p.stderr}")
+        marker = json.loads(p.stderr.strip().splitlines()[-1].removeprefix("@@BENCH@@"))
+        times.append(marker["seconds"])
+        rss_values.append(marker["peak_rss_bytes"])
+        versions.append(p.stdout.strip())
+    if len(set(versions)) != 1:
+        raise RuntimeError(f"WobbleScript startup probe returned inconsistent versions: {versions}")
+    return {"command": "WobbleScript --version", "median_seconds": statistics.median(times),
+            "min_seconds": min(times), "max_seconds": max(times),
+            "median_peak_rss_bytes": statistics.median(rss_values), "repeats": REPEATS,
+            "note": "Standalone CLI process startup probe; excludes the benchmark workload."}
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     measured, unavailable = [], []
@@ -121,6 +140,14 @@ def main():
                 print(f"{lang}: {measured[-1]['median_seconds']:.6f}s, peak RSS {measured[-1]['median_peak_rss_bytes']} B", flush=True)
             except Exception as e:
                 unavailable.append({"language":lang,"reason":str(e).splitlines()[0]})
+        startup = wobble_startup()
+        profile_path = OUT / "profiler.json"
+        profile_run = subprocess.run([str(WOBBLE_CLI), "run", str(bins/"wobble.wbc"),
+                                      "--profile-all", "--profile-json", str(profile_path)],
+                                    text=True, capture_output=True, timeout=180)
+        if profile_run.returncode or profile_run.stdout.strip().splitlines()[-1] != str(EXPECTED):
+            raise RuntimeError(f"WobbleScript profiler run failed or returned the wrong checksum:\n{profile_run.stdout}\n{profile_run.stderr}")
+        profiler = json.loads(profile_path.read_text())
     metadata={"machine":subprocess.run(["uname","-a"],text=True,capture_output=True).stdout.strip(),
               "date_utc":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),
               "iterations":N,"repeats":REPEATS,
@@ -128,6 +155,10 @@ def main():
               "compiler_flags":"C/C++ -O3; Rust -O; Swift -O; .NET Release; WobbleScript -O2; Java JIT; others interpreted/runtime defaults",
               "timing":"child process wall clock includes runtime startup; compilation excluded; median of repeated runs",
               "toolchain_versions":toolchain_versions(),
+              "wobblescript_startup":startup,
+              "profile_run":{"file":"profiler.json","instruction_count":profiler["instructionCount"],
+                             "measured_runtime_nanoseconds":profiler["totalRuntimeNanoseconds"],
+                             "checksum":profile_run.stdout.strip().splitlines()[-1]},
               "comparison_set":["Python","C","Java","C++","C#","JavaScript","Go","Rust","PHP","Fortran","Perl","Swift","Visual Basic .NET","R","Dart","Julia","Ruby","Lua","Kotlin","Scala","Haskell","TypeScript","Tcl","AWK"],
               "unavailable_languages":unavailable,"results":measured}
     installed={row["language"] for row in measured}
@@ -193,6 +224,8 @@ def write_report(m,path):
     lines += ["", "## Method", "", m["workload"], "",m["timing"], "",m["compiler_flags"], "",
       "The WVM quickens guarded int64 local arithmetic, increment, and compare/branch sequences during execution. Non-int64 values fall back to the original bytecode, and debugger runs retain single-instruction stepping.", "",
       "Every implementation must print the same final checksum; a mismatched result is rejected. The measured process wall time includes runtime startup. C/C++/Rust/Swift/.NET/WobbleScript are compiled before timing; JVM warm-up is included. Peak resident set size uses each child process's OS resource usage report and includes runtime baseline.", "",
+      f"A separate `{m['wobblescript_startup']['command']}` process-startup probe measured {m['wobblescript_startup']['median_seconds']:.6f} s median over {m['wobblescript_startup']['repeats']} runs. This CLI startup probe does not replace the workload timing, which still includes startup.", "",
+      f"The profiler observed {m['profile_run']['instruction_count']:,} bytecode dispatches for the same checksum. The instrumented profiler run took {m['profile_run']['measured_runtime_nanoseconds']/1e6:.3f} ms; do not compare that instrumented duration with the unprofiled language benchmark. Raw function/opcode/pair data is in `profiler.json`.", "",
       "## Limitations", "", "This is one small integer-loop workload on one Intel Mac. It does not measure compilation speed, allocation-heavy programs, concurrency, I/O, graphics, or cross-machine performance. Different compilers and runtimes have different versions and optimization strategies. Treat this as a reproducible local comparison, not a general language ranking.", "",
       "## The 24-language comparison set", "",
       "The comparison set is drawn from widely used languages listed in the current TIOBE top 50 and next 50. Of those 24, only languages with measured rows above have local results. The rest are listed as not measured in `results.json`; no estimates are charted as results.", "",

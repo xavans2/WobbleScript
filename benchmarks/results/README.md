@@ -1,6 +1,6 @@
 # WobbleScript language benchmark
 
-Date: 2026-11-29T13:59:00Z
+Date: 2026-11-29T14:45:36Z
 Machine: `Darwin Toms-MacBook-Intel.local 25.5.0 Darwin Kernel Version 25.5.0: Mon Apr 27 20:31:18 PDT 2026; root:xnu-12377.121.6~2/RELEASE_X86_64 x86_64`
 Workload: 250,000 recurrence iterations; 5 runs (median).
 
@@ -12,20 +12,20 @@ Workload: 250,000 recurrence iterations; 5 runs (median).
 
 | Language | Median runtime (s) | Median peak RSS (MiB) | Speed comparison |
 |---|---:|---:|---|
-| C | 0.007798 | 0.63 | 6.05× faster than WobbleScript |
-| C++ | 0.007850 | 0.64 | 6.01× faster than WobbleScript |
-| Rust | 0.008149 | 0.70 | 5.79× faster than WobbleScript |
-| Perl | 0.029358 | 2.54 | 1.61× faster than WobbleScript |
-| AWK | 0.034131 | 0.86 | 1.38× faster than WobbleScript |
-| WobbleScript | 0.047152 | 4.45 | baseline |
-| Python | 0.082338 | 6.32 | WobbleScript 1.75× faster |
-| TypeScript | 0.088552 | 33.64 | WobbleScript 1.88× faster |
-| JavaScript | 0.096968 | 34.69 | WobbleScript 2.06× faster |
-| Visual Basic .NET | 0.099279 | 29.30 | WobbleScript 2.11× faster |
-| C# | 0.099290 | 29.23 | WobbleScript 2.11× faster |
-| Ruby | 0.173480 | 12.00 | WobbleScript 3.68× faster |
-| Tcl | 0.299377 | 4.66 | WobbleScript 6.35× faster |
-| Java | 0.304401 | 22.73 | WobbleScript 6.46× faster |
+| C | 0.007272 | 0.63 | 6.67× faster than WobbleScript |
+| C++ | 0.007332 | 0.64 | 6.62× faster than WobbleScript |
+| Rust | 0.008026 | 0.70 | 6.04× faster than WobbleScript |
+| Perl | 0.028935 | 2.52 | 1.68× faster than WobbleScript |
+| AWK | 0.034863 | 0.86 | 1.39× faster than WobbleScript |
+| WobbleScript | 0.048508 | 4.45 | baseline |
+| Python | 0.083012 | 6.37 | WobbleScript 1.71× faster |
+| TypeScript | 0.092068 | 34.07 | WobbleScript 1.90× faster |
+| Visual Basic .NET | 0.092309 | 28.86 | WobbleScript 1.90× faster |
+| JavaScript | 0.093346 | 33.81 | WobbleScript 1.92× faster |
+| C# | 0.097244 | 28.90 | WobbleScript 2.00× faster |
+| Ruby | 0.188694 | 12.00 | WobbleScript 3.89× faster |
+| Tcl | 0.292763 | 4.62 | WobbleScript 6.04× faster |
+| Java | 0.303285 | 22.59 | WobbleScript 6.25× faster |
 
 ## Method
 
@@ -38,6 +38,10 @@ C/C++ -O3; Rust -O; Swift -O; .NET Release; WobbleScript -O2; Java JIT; others i
 The WVM quickens guarded int64 local arithmetic, increment, and compare/branch sequences during execution. Non-int64 values fall back to the original bytecode, and debugger runs retain single-instruction stepping.
 
 Every implementation must print the same final checksum; a mismatched result is rejected. The measured process wall time includes runtime startup. C/C++/Rust/Swift/.NET/WobbleScript are compiled before timing; JVM warm-up is included. Peak resident set size uses each child process's OS resource usage report and includes runtime baseline.
+
+A separate `WobbleScript --version` process-startup probe measured 0.029846 s median over 5 runs. This CLI startup probe does not replace the workload timing, which still includes startup.
+
+The profiler observed 5,250,048 bytecode dispatches for the same checksum. The instrumented profiler run took 867.823 ms; do not compare that instrumented duration with the unprofiled language benchmark. Raw function/opcode/pair data is in `profiler.json`.
 
 ## Limitations
 

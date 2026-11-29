@@ -8,6 +8,7 @@
 #include "../Runtime/Input/InputManager.hpp"
 #include "../Compiler/Bytecode/Bytecode.hpp"
 #include "Debugger/Debugger.hpp"
+#include "Profiler/Profiler.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -16,6 +17,7 @@
 #include <ostream>
 #include <random>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -29,6 +31,7 @@ struct VMOptions
     std::size_t managedCollectionThreshold = 64;
     std::uint64_t executionContextId = 0;
     bool enablePlatformBackend = true;
+    bool enableProfiler = false;
     CancellationToken cancellationToken;
 };
 
@@ -47,6 +50,8 @@ public:
                                                        std::size_t frameIndex = 0) const;
     [[nodiscard]] std::string formatDebugValue(const RuntimeValue& value) const;
     [[nodiscard]] const Bytecode& bytecode() const noexcept { return *bytecode_; }
+    [[nodiscard]] std::optional<ProfileReport> profilerReport() const;
+    [[nodiscard]] bool profilingEnabled() const noexcept { return static_cast<bool>(profiler_); }
 
 private:
     struct QuickInstruction
@@ -91,6 +96,7 @@ private:
     void pollInputEvents(const SourceLocation& loc);
     void pumpInputEvents(const SourceLocation& loc);
     void dispatchInputEvents(const SourceLocation& loc);
+    template<bool Profiled> void executeLoop();
     [[nodiscard]] std::string stringify(const RuntimeValue& value,const SourceLocation& loc) const;
     [[nodiscard]] long double number(const RuntimeValue& value,const SourceLocation& loc) const;
     [[nodiscard]] bool equal(const RuntimeValue& left,const RuntimeValue& right,const SourceLocation& loc) const;
@@ -98,6 +104,7 @@ private:
     [[nodiscard]] RuntimeValue numericBinary(Opcode opcode,const RuntimeValue& left,
                                              const RuntimeValue& right,const SourceLocation& loc) const;
     [[nodiscard]] RuntimeValue readConstant(std::uint32_t id,const SourceLocation& loc) const;
+    void finishActiveProfileFrames() noexcept;
     void pushFrame(std::uint32_t functionId,std::vector<RuntimeValue> arguments,
                    std::size_t operandBase,const SourceLocation& loc);
 
@@ -113,6 +120,7 @@ private:
     std::vector<RuntimeValue> globals_;
     std::unordered_map<std::uint64_t,HeapEntry> heap_;
     MemoryManager memory_;
+    std::unique_ptr<RuntimeProfiler> profiler_;
     InputManager inputManager_;
     std::uint32_t scrollCallbackId_=NoFunction;
     std::vector<std::uint32_t> quitCallbackIds_;

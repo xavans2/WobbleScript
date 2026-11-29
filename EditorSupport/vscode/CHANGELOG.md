@@ -1,7 +1,10 @@
 # Changelog
 
-## 26.0.4
+## 26.0.5
 
+- Added the opt-in WVM runtime profiler and profiling commands.
+- Added JSON profiling reports and scheduler worker timing statistics.
+- Keep the regular quickened execution path separate from the profiled path.
 - Scale Wm drawing coordinates to the full window output when the window is resized or enters fullscreen/borderless mode.
 - Make borderless mode cover the active display and restore the prior windowed size and position when returning to windowed mode.
 

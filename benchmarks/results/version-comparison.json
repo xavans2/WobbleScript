@@ -1,0 +1,32 @@
+{
+  "workload": "250,000 bounded int64 recurrence iterations",
+  "iterations": 250000,
+  "machine": {
+    "system": "Darwin",
+    "node": "Toms-MacBook-Intel.local",
+    "release": "25.5.0",
+    "version": "Darwin Kernel Version 25.5.0: Mon Apr 27 20:31:18 PDT 2026; root:xnu-12377.121.6~2/RELEASE_X86_64",
+    "machine": "x86_64",
+    "processor": "i386"
+  },
+  "measurement": "paired alternating 30-process medians; process startup included; compilation excluded; -O2 WobbleScript bytecode",
+  "results": {
+    "26.0.4": {
+      "medianRuntimeSeconds": 0.04769631251110695,
+      "minRuntimeSeconds": 0.04664659601985477,
+      "maxRuntimeSeconds": 0.05321827600710094,
+      "medianPeakRssBytes": 4673536.0,
+      "repeats": 30,
+      "checksum": "1330331766"
+    },
+    "26.0.5": {
+      "medianRuntimeSeconds": 0.04694937349995598,
+      "minRuntimeSeconds": 0.045842333987820894,
+      "maxRuntimeSeconds": 0.05364339498919435,
+      "medianPeakRssBytes": 4677632.0,
+      "repeats": 30,
+      "checksum": "1330331766"
+    }
+  },
+  "relativeRuntimeChangePercent": -1.5660309399747274
+}

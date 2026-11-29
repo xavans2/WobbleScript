@@ -3,6 +3,7 @@
 #include "../RuntimeError.hpp"
 #include "../RuntimeValue.hpp"
 #include "../Memory/Allocation.hpp"
+#include "../Profiler/Profiler.hpp"
 #include "Cancellation.hpp"
 #include "../../Compiler/Bytecode/Bytecode.hpp"
 
@@ -15,6 +16,7 @@
 #include <future>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <ostream>
 #include <queue>
 #include <string>
@@ -49,6 +51,22 @@ struct SchedulerStatistics
     std::uint64_t completedContextCount = 0;
     std::uint64_t cancelledContextCount = 0;
     std::uint64_t failedContextCount = 0;
+    std::uint64_t totalQueueWaitNanoseconds = 0;
+    std::uint64_t totalTaskNanoseconds = 0;
+    std::uint64_t totalWorkerIdleNanoseconds = 0;
+    std::uint64_t totalSchedulerLockWaitNanoseconds = 0;
+    struct Worker
+    {
+        std::size_t index = 0;
+        std::uint64_t tasksStarted = 0;
+        std::uint64_t tasksCompleted = 0;
+        std::uint64_t busyNanoseconds = 0;
+        std::uint64_t idleNanoseconds = 0;
+        std::uint64_t queueWaitNanoseconds = 0;
+        std::uint64_t schedulerLockWaitNanoseconds = 0;
+        double utilizationPercent = 0.0;
+    };
+    std::vector<Worker> workers;
 };
 
 struct ExecutionContextState;
@@ -64,6 +82,9 @@ public:
     [[nodiscard]] std::string errorMessage() const;
     [[nodiscard]] std::string output() const;
     [[nodiscard]] MemoryStatistics memoryStatistics() const;
+    [[nodiscard]] std::optional<ProfileReport> profilerReport() const;
+    [[nodiscard]] std::uint64_t queueWaitNanoseconds() const noexcept;
+    [[nodiscard]] std::uint64_t taskDurationNanoseconds() const noexcept;
     void cancel() const noexcept;
     void wait() const;
     [[nodiscard]] RuntimeValue get() const;
@@ -99,7 +120,7 @@ public:
     void shutdown();
 
 private:
-    void workerLoop();
+    void workerLoop(std::size_t workerIndex);
 
     SchedulerOptions options_;
     std::mutex shutdownMutex_;
@@ -114,6 +135,11 @@ private:
     std::uint64_t cancelled_ = 0;
     std::uint64_t failed_ = 0;
     std::size_t running_ = 0;
+    std::uint64_t totalQueueWaitNanoseconds_ = 0;
+    std::uint64_t totalTaskNanoseconds_ = 0;
+    std::uint64_t totalWorkerIdleNanoseconds_ = 0;
+    std::uint64_t totalSchedulerLockWaitNanoseconds_ = 0;
+    std::vector<SchedulerStatistics::Worker> workerStatistics_;
     bool accepting_ = true;
     bool stopping_ = false;
 };
