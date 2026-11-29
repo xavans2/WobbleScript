@@ -58,9 +58,11 @@ private:
     struct PendingCallback { std::uint32_t functionId=NoFunction; std::vector<RuntimeValue> arguments; };
 
     [[nodiscard]] SourceLocation location(const Instruction& instruction) const;
+    void setCurrentInstructionLocation(const Instruction& instruction);
     [[nodiscard]] const FunctionMetadata& metadata(std::uint32_t id,const SourceLocation& loc) const;
     [[nodiscard]] RuntimeValue pop(const SourceLocation& loc);
-    [[nodiscard]] std::uint32_t operandIndex(const Instruction& instruction,std::size_t index) const;
+    [[nodiscard]] std::uint32_t operandIndex(const Instruction& instruction,std::size_t index,
+                                             const SourceLocation& loc) const;
     [[nodiscard]] HeapEntry& heapEntry(const RuntimeValue& value,HeapKind expected,const SourceLocation& loc);
     [[nodiscard]] const HeapEntry& heapEntry(const RuntimeValue& value,HeapKind expected,const SourceLocation& loc) const;
     [[nodiscard]] RuntimeValue allocate(HeapKind kind,HeapEntry entry,const SourceLocation& loc,
@@ -68,9 +70,9 @@ private:
     [[nodiscard]] std::vector<RuntimeValue> gcRoots() const;
     [[nodiscard]] std::vector<RuntimeValue> heapChildren(std::uint64_t id) const;
     void collectGarbage(const SourceLocation& loc);
-    void execute(const Instruction& instruction);
-    void call(const Instruction& instruction);
-    void returnFrom(const Instruction& instruction);
+    void execute(const Instruction& instruction,const SourceLocation& loc);
+    void call(const Instruction& instruction,const SourceLocation& loc);
+    void returnFrom(const Instruction& instruction,const SourceLocation& loc);
     void invokeNative(const FunctionMetadata& function,std::vector<RuntimeValue> arguments,
                       const SourceLocation& loc);
     void pollInputEvents(const SourceLocation& loc);
@@ -88,6 +90,8 @@ private:
 
     std::shared_ptr<const Bytecode> bytecode_;
     VMOptions options_;
+    SourceLocation currentInstructionLocation_;
+    std::uint32_t currentInstructionSourceFile_=UINT32_MAX;
     Stack stack_;
     std::istream* input_;
     std::ostream* output_;

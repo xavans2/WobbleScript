@@ -1,0 +1,242 @@
+{
+  "machine": "Darwin Toms-MacBook-Intel.local 25.5.0 Darwin Kernel Version 25.5.0: Mon Apr 27 20:31:18 PDT 2026; root:xnu-12377.121.6~2/RELEASE_X86_64 x86_64",
+  "date_utc": "2026-11-29T12:30:30Z",
+  "iterations": 250000,
+  "repeats": 5,
+  "workload": "250000 bounded int64 add/branch recurrence iterations; same expected final value",
+  "compiler_flags": "C/C++ -O3; Rust -O; Swift -O; .NET Release; WobbleScript -O2; Java JIT; others interpreted/runtime defaults",
+  "timing": "child process wall clock includes runtime startup; compilation excluded; median of repeated runs",
+  "toolchain_versions": {
+    "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "clang++": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "Rust": "rustc 1.75.0 (82e1608df 2023-12-21) (Homebrew)",
+    "Java": "java version \"1.8.0_351\"",
+    ".NET": "9.0.318",
+    "Node.js": "v22.14.0",
+    "Python": "Python 3.10.13",
+    "Ruby": "ruby 2.6.10p210 (2022-04-12 revision 67958) [universal.x86_64-darwin25]",
+    "Swift": "Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)",
+    "Perl": "This is perl 5, version 34, subversion 1 (v5.34.1) built for darwin-thread-multi-2level",
+    "WobbleScript": "WobbleScript 26.0.4"
+  },
+  "comparison_set": [
+    "Python",
+    "C",
+    "Java",
+    "C++",
+    "C#",
+    "JavaScript",
+    "Go",
+    "Rust",
+    "PHP",
+    "Fortran",
+    "Perl",
+    "Swift",
+    "Visual Basic .NET",
+    "R",
+    "Dart",
+    "Julia",
+    "Ruby",
+    "Lua",
+    "Kotlin",
+    "Scala",
+    "Haskell",
+    "TypeScript",
+    "Tcl",
+    "AWK"
+  ],
+  "unavailable_languages": [
+    {
+      "language": "Swift",
+      "reason": "command failed (1): swiftc -O /var/folders/tk/flvy9xnx27x76vjkd3dm489r0000gn/T/wobble-bench-ijkai_py/swift/main.swift -o /var/folders/tk/flvy9xnx27x76vjkd3dm489r0000gn/T/wobble-bench-ijkai_py/bin/swift"
+    }
+  ],
+  "results": [
+    {
+      "language": "C",
+      "median_seconds": 0.0072418930067215115,
+      "min_seconds": 0.006977289012866095,
+      "max_seconds": 0.6375424099969678,
+      "median_peak_rss_bytes": 659456,
+      "repeats": 5,
+      "iterations": 250000,
+      "result": "1330331766"
+    },
+    {
+      "language": "C++",
+      "median_seconds": 0.007467218994861469,
+      "min_seconds": 0.006933031982043758,
+      "max_seconds": 0.5144105489889625,
+      "median_peak_rss_bytes": 675840,
+      "repeats": 5,
+      "iterations": 250000,
+      "result": "1330331766"
+    },
+    {
+      "language": "Rust",
+      "median_seconds": 0.00822823098860681,
+      "min_seconds": 0.007941742020193487,
+      "max_seconds": 0.5028083240031265,
+      "median_peak_rss_bytes": 737280,
+      "repeats": 5,
+      "iterations": 250000,
+      "result": "1330331766"
+    },
+    {
+      "language": "Java",
+      "median_seconds": 0.29787053100881167,
+      "min_seconds": 0.2940436409844551,
+      "max_seconds": 0.32050139500643127,
+      "median_peak_rss_bytes": 23711744,
+      "repeats": 5,
+      "iterations": 250000,
+      "result": "1330331766"
+    },
+    {
+      "language": "C#",
+      "median_seconds": 0.0932118589989841,
+      "min_seconds": 0.09143270200002007,
+      "max_seconds": 0.0970764749799855,
+      "median_peak_rss_bytes": 30355456,
+      "repeats": 5,
+      "iterations": 250000,
+      "result": "1330331766"
+    },
+    {
+      "language": "Visual Basic .NET",
+      "median_seconds": 0.09164215499185957,
+      "min_seconds": 0.09089253999991342,
+      "max_seconds": 0.09231367500615306,
+      "median_peak_rss_bytes": 30195712,
+      "repeats": 5,
+      "iterations": 250000,
+      "result": "1330331766"
+    },
+    {
+      "language": "JavaScript",
+      "median_seconds": 0.09425109601579607,
+      "min_seconds": 0.09296589600853622,
+      "max_seconds": 0.0952604979975149,
+      "median_peak_rss_bytes": 35983360,
+      "repeats": 5,
+      "iterations": 250000,
+      "result": "1330331766"
+    },
+    {
+      "language": "TypeScript",
+      "median_seconds": 0.09333957399940118,
+      "min_seconds": 0.09157483000308275,
+      "max_seconds": 0.09378525399370119,
+      "median_peak_rss_bytes": 35594240,
+      "repeats": 5,
+      "iterations": 250000,
+      "result": "1330331766"
+    },
+    {
+      "language": "Python",
+      "median_seconds": 0.08180949999950826,
+      "min_seconds": 0.07835807601804845,
+      "max_seconds": 0.08588973199948668,
+      "median_peak_rss_bytes": 6631424,
+      "repeats": 5,
+      "iterations": 250000,
+      "result": "1330331766"
+    },
+    {
+      "language": "Ruby",
+      "median_seconds": 0.17588383198017254,
+      "min_seconds": 0.17324697101139463,
+      "max_seconds": 0.1988333470071666,
+      "median_peak_rss_bytes": 12402688,
+      "repeats": 5,
+      "iterations": 250000,
+      "result": "1330331766"
+    },
+    {
+      "language": "Perl",
+      "median_seconds": 0.029358039988437667,
+      "min_seconds": 0.02877949597314,
+      "max_seconds": 0.03318839499843307,
+      "median_peak_rss_bytes": 2666496,
+      "repeats": 5,
+      "iterations": 250000,
+      "result": "1330331766"
+    },
+    {
+      "language": "Tcl",
+      "median_seconds": 0.29376485900138505,
+      "min_seconds": 0.28919663801207207,
+      "max_seconds": 0.3002706879924517,
+      "median_peak_rss_bytes": 4874240,
+      "repeats": 5,
+      "iterations": 250000,
+      "result": "1330331766"
+    },
+    {
+      "language": "AWK",
+      "median_seconds": 0.034807279997039586,
+      "min_seconds": 0.03442150598857552,
+      "max_seconds": 0.036827953008469194,
+      "median_peak_rss_bytes": 901120,
+      "repeats": 5,
+      "iterations": 250000,
+      "result": "1330331766"
+    },
+    {
+      "language": "WobbleScript",
+      "median_seconds": 0.46634605899453163,
+      "min_seconds": 0.4637667660135776,
+      "max_seconds": 0.4880780290113762,
+      "median_peak_rss_bytes": 4751360,
+      "repeats": 5,
+      "iterations": 250000,
+      "result": "1330331766"
+    }
+  ],
+  "not_measured": [
+    {
+      "language": "Go",
+      "reason": "Toolchain is not installed on this machine."
+    },
+    {
+      "language": "PHP",
+      "reason": "Toolchain is not installed on this machine."
+    },
+    {
+      "language": "Fortran",
+      "reason": "Toolchain is not installed on this machine."
+    },
+    {
+      "language": "Swift",
+      "reason": "command failed (1): swiftc -O /var/folders/tk/flvy9xnx27x76vjkd3dm489r0000gn/T/wobble-bench-ijkai_py/swift/main.swift -o /var/folders/tk/flvy9xnx27x76vjkd3dm489r0000gn/T/wobble-bench-ijkai_py/bin/swift"
+    },
+    {
+      "language": "R",
+      "reason": "Toolchain is not installed on this machine."
+    },
+    {
+      "language": "Dart",
+      "reason": "Toolchain is not installed on this machine."
+    },
+    {
+      "language": "Julia",
+      "reason": "Toolchain is not installed on this machine."
+    },
+    {
+      "language": "Lua",
+      "reason": "Toolchain is not installed on this machine."
+    },
+    {
+      "language": "Kotlin",
+      "reason": "Toolchain is not installed on this machine."
+    },
+    {
+      "language": "Scala",
+      "reason": "Toolchain is not installed on this machine."
+    },
+    {
+      "language": "Haskell",
+      "reason": "Toolchain is not installed on this machine."
+    }
+  ]
+}

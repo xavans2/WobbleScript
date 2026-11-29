@@ -75,6 +75,18 @@ SourceLocation VirtualMachine::location(const Instruction& instruction)const
     return {std::move(file),instruction.line,instruction.column};
 }
 
+void VirtualMachine::setCurrentInstructionLocation(const Instruction& instruction)
+{
+    if(instruction.sourceFile!=currentInstructionSourceFile_)
+    {
+        currentInstructionLocation_.filename=instruction.sourceFile<bytecode_->stringTable.size()
+            ?bytecode_->stringTable[instruction.sourceFile]:std::string{};
+        currentInstructionSourceFile_=instruction.sourceFile;
+    }
+    currentInstructionLocation_.line=instruction.line;
+    currentInstructionLocation_.column=instruction.column;
+}
+
 void VirtualMachine::attachDebugger(DebuggerController* debugger)
 {
     if(hasRun_)throw RuntimeError("A debugger must be attached before VM execution starts.");
@@ -231,9 +243,9 @@ const FunctionMetadata& VirtualMachine::metadata(const std::uint32_t id,const So
     return bytecode_->functions[id];
 }
 RuntimeValue VirtualMachine::pop(const SourceLocation& loc){return stack_.pop(loc);}
-std::uint32_t VirtualMachine::operandIndex(const Instruction& instruction,const std::size_t index)const
+std::uint32_t VirtualMachine::operandIndex(const Instruction& instruction,const std::size_t index,
+                                           const SourceLocation& loc)const
 {
-    const auto loc=location(instruction);
     if(index>=instruction.operands.size()||instruction.operands[index]<0||
        static_cast<std::uint64_t>(instruction.operands[index])>UINT32_MAX)
         throw RuntimeError("Invalid instruction operand.",loc);
@@ -334,6 +346,34 @@ bool VirtualMachine::isTruthy(const RuntimeValue& value,const SourceLocation& lo
 
 RuntimeValue VirtualMachine::numericBinary(const Opcode opcode,const RuntimeValue& left,const RuntimeValue& right,const SourceLocation& loc)const
 {
+    const auto* leftInteger=std::get_if<std::int64_t>(&left.storage());
+    const auto* rightInteger=std::get_if<std::int64_t>(&right.storage());
+    if(leftInteger&&rightInteger)
+    {
+        const auto a=*leftInteger,b=*rightInteger;
+        switch(opcode)
+        {
+        case Opcode::Add:
+            if((b>0&&a>INT64_MAX-b)||(b<0&&a<INT64_MIN-b))throw RuntimeError("Integer overflow.",loc);
+            return RuntimeValue(a+b);
+        case Opcode::Sub:
+            if((b<0&&a>INT64_MAX+b)||(b>0&&a<INT64_MIN+b))throw RuntimeError("Integer overflow.",loc);
+            return RuntimeValue(a-b);
+        case Opcode::Mul:
+            if(a!=0&&b!=0&&((a==-1&&b==INT64_MIN)||(b==-1&&a==INT64_MIN)||
+               (a>0?(b>0?a>INT64_MAX/b:b<INT64_MIN/a):(b>0?a<INT64_MIN/b:b<INT64_MAX/a))))
+                throw RuntimeError("Integer overflow.",loc);
+            return RuntimeValue(a*b);
+        case Opcode::Div:
+            if(b==0)throw RuntimeError("Division by zero.",loc);
+            if(a==INT64_MIN&&b==-1)throw RuntimeError("Integer overflow.",loc);
+            return RuntimeValue(a/b);
+        case Opcode::Mod:
+            if(b==0)throw RuntimeError("Division by zero in modulo operation.",loc);
+            return RuntimeValue(a==INT64_MIN&&b==-1?std::int64_t{0}:a%b);
+        default:throw RuntimeError("Invalid numeric operator.",loc);
+        }
+    }
     if((opcode==Opcode::Add||opcode==Opcode::Sub)&&std::holds_alternative<VectorValue>(left.storage())&&std::holds_alternative<VectorValue>(right.storage()))
     {
         auto a=std::get<VectorValue>(left.storage());const auto& b=std::get<VectorValue>(right.storage());
@@ -358,27 +398,7 @@ RuntimeValue VirtualMachine::numericBinary(const Opcode opcode,const RuntimeValu
         if(opcode==Opcode::Div&&b==0.0F)throw RuntimeError("Division by zero.",loc);
         switch(opcode){case Opcode::Add:return a+b;case Opcode::Sub:return a-b;case Opcode::Mul:return a*b;case Opcode::Div:return a/b;default:throw RuntimeError("Operator is not supported for float values.",loc);}
     }
-    const auto a=std::get<std::int64_t>(left.storage()),b=std::get<std::int64_t>(right.storage());
-    switch(opcode)
-    {
-    case Opcode::Add:
-        if((b>0&&a>INT64_MAX-b)||(b<0&&a<INT64_MIN-b))throw RuntimeError("Integer overflow.",loc);return RuntimeValue(a+b);
-    case Opcode::Sub:
-        if((b<0&&a>INT64_MAX+b)||(b>0&&a<INT64_MIN+b))throw RuntimeError("Integer overflow.",loc);return RuntimeValue(a-b);
-    case Opcode::Mul:
-        if(a!=0&&b!=0&&((a==-1&&b==INT64_MIN)||(b==-1&&a==INT64_MIN)||
-           (a>0?(b>0?a>INT64_MAX/b:b<INT64_MIN/a):(b>0?a<INT64_MIN/b:b<INT64_MAX/a))))
-            throw RuntimeError("Integer overflow.",loc);
-        return RuntimeValue(a*b);
-    case Opcode::Div:
-        if(b==0)throw RuntimeError("Division by zero.",loc);
-        if(a==INT64_MIN&&b==-1)throw RuntimeError("Integer overflow.",loc);
-        return RuntimeValue(a/b);
-    case Opcode::Mod:
-        if(b==0)throw RuntimeError("Division by zero in modulo operation.",loc);
-        return RuntimeValue(a==INT64_MIN&&b==-1?std::int64_t{0}:a%b);
-    default:throw RuntimeError("Invalid numeric operator.",loc);
-    }
+    throw RuntimeError("Invalid numeric operator.",loc);
 }
 
 std::string VirtualMachine::stringify(const RuntimeValue& value,const SourceLocation& loc)const
@@ -681,9 +701,9 @@ void VirtualMachine::invokeNative(const FunctionMetadata& function,std::vector<R
     throw RuntimeError("Unknown native function '"+name+"'.",loc);
 }
 
-void VirtualMachine::call(const Instruction& instruction)
+void VirtualMachine::call(const Instruction& instruction,const SourceLocation& loc)
 {
-    const auto loc=location(instruction);const auto functionId=operandIndex(instruction,0);
+    const auto functionId=operandIndex(instruction,0,loc);
     if(instruction.operands.size()<2||instruction.operands[1]<0||
        static_cast<std::uint64_t>(instruction.operands[1])>stack_.size())
         throw RuntimeError("Invalid CALL argument count.",loc);
@@ -699,9 +719,9 @@ void VirtualMachine::call(const Instruction& instruction)
     else pushFrame(functionId,std::move(args),base,loc);
 }
 
-void VirtualMachine::returnFrom(const Instruction& instruction)
+void VirtualMachine::returnFrom(const Instruction& instruction,const SourceLocation& loc)
 {
-    const auto loc=location(instruction);if(frames_.empty())throw RuntimeError("RETURN without an active frame.",loc);
+    if(frames_.empty())throw RuntimeError("RETURN without an active frame.",loc);
     if(instruction.operands.size()!=1||(instruction.operands[0]!=0&&instruction.operands[0]!=1))
         throw RuntimeError("RETURN expects a 0 or 1 operand.",loc);
     const bool hasValue=instruction.operands[0]==1;
@@ -717,9 +737,9 @@ void VirtualMachine::returnFrom(const Instruction& instruction)
     if(hasValue)stack_.push(std::move(returned),loc);
 }
 
-void VirtualMachine::execute(const Instruction& instruction)
+void VirtualMachine::execute(const Instruction& instruction,const SourceLocation& loc)
 {
-    const auto loc=location(instruction);const auto arg=[&](std::size_t i){return operandIndex(instruction,i);};
+    const auto arg=[&](std::size_t i){return operandIndex(instruction,i,loc);};
     switch(instruction.opcode)
     {
     case Opcode::PushInt:case Opcode::PushFloat:case Opcode::PushDouble:case Opcode::PushBool:
@@ -756,7 +776,9 @@ void VirtualMachine::execute(const Instruction& instruction)
     case Opcode::Less:case Opcode::LessEqual:case Opcode::Greater:case Opcode::GreaterEqual:
     {
         auto right=pop(loc),left=pop(loc);bool result=false;
-        if(left.isNumber()&&right.isNumber()){const auto a=number(left,loc),b=number(right,loc);switch(instruction.opcode){case Opcode::Less:result=a<b;break;case Opcode::LessEqual:result=a<=b;break;case Opcode::Greater:result=a>b;break;case Opcode::GreaterEqual:result=a>=b;break;default:break;}}
+        if(const auto* a=std::get_if<std::int64_t>(&left.storage());a&&std::holds_alternative<std::int64_t>(right.storage()))
+        {const auto b=std::get<std::int64_t>(right.storage());switch(instruction.opcode){case Opcode::Less:result=*a<b;break;case Opcode::LessEqual:result=*a<=b;break;case Opcode::Greater:result=*a>b;break;case Opcode::GreaterEqual:result=*a>=b;break;default:break;}}
+        else if(left.isNumber()&&right.isNumber()){const auto a=number(left,loc),b=number(right,loc);switch(instruction.opcode){case Opcode::Less:result=a<b;break;case Opcode::LessEqual:result=a<=b;break;case Opcode::Greater:result=a>b;break;case Opcode::GreaterEqual:result=a>=b;break;default:break;}}
         else if(isOrderedString(left)&&isOrderedString(right)){const auto& a=std::get<std::string>(left.storage());const auto& b=std::get<std::string>(right.storage());switch(instruction.opcode){case Opcode::Less:result=a<b;break;case Opcode::LessEqual:result=a<=b;break;case Opcode::Greater:result=a>b;break;case Opcode::GreaterEqual:result=a>=b;break;default:break;}}
         else throw RuntimeError("Ordered comparison requires two numbers or two strings.",loc);
         stack_.push(RuntimeValue(result),loc);return;
@@ -775,8 +797,8 @@ void VirtualMachine::execute(const Instruction& instruction)
         bool take=true;if(instruction.opcode!=Opcode::Jump){const bool condition=isTruthy(pop(loc),loc);take=instruction.opcode==Opcode::JumpIfTrue?condition:!condition;}
         if(take)frames_.back().instructionPointer=target;return;
     }
-    case Opcode::Call:call(instruction);return;
-    case Opcode::Return:returnFrom(instruction);return;
+    case Opcode::Call:call(instruction,loc);return;
+    case Opcode::Return:returnFrom(instruction,loc);return;
     case Opcode::Halt:halted_=true;frames_.clear();return;
     case Opcode::NewObject:
     {
@@ -918,31 +940,38 @@ RuntimeValue VirtualMachine::run()
             const std::size_t end=static_cast<std::size_t>(fn.startInstruction)+fn.instructionCount;
             if(frame.instructionPointer<fn.startInstruction||frame.instructionPointer>=end)
                 throw RuntimeError("Instruction pointer left function range.",lastLocation_);
-            const auto& nextInstruction=bytecode_->instructions[frame.instructionPointer];
-            lastDebugPoint_={frame.instructionPointer,frames_.size(),frame.functionId,location(nextInstruction)};
-            if(debugger_&&debugger_->shouldPause(lastDebugPoint_,[this](const std::string& expression)
+            const std::size_t instructionIndex=frame.instructionPointer;
+            const auto& instruction=bytecode_->instructions[instructionIndex];
+            setCurrentInstructionLocation(instruction);
+            if(debugger_)
             {
-                const auto value=evaluateDebugExpression(expression);
-                if(!value.isBoolean())throw RuntimeError("Conditional breakpoint expression must evaluate to bool.",lastLocation_);
-                return std::get<bool>(value.storage());
-            }))
-            {
-                const auto action=debugger_->pause(debugSnapshot(),lastDebugPoint_);
-                if(action==DebugAction::Stop||action==DebugAction::Restart)
+                lastLocation_=currentInstructionLocation_;
+                lastDebugPoint_={instructionIndex,frames_.size(),frame.functionId,currentInstructionLocation_};
+                if(debugger_->shouldPause(lastDebugPoint_,[this](const std::string& expression)
                 {
-                    halted_=true;debuggerStop_=action==DebugAction::Stop;
-                    if(action==DebugAction::Stop)
-                    {frames_.clear();stack_.discardTo(0,lastLocation_);heap_.clear();}
-                    break;
+                    const auto value=evaluateDebugExpression(expression);
+                    if(!value.isBoolean())throw RuntimeError("Conditional breakpoint expression must evaluate to bool.",lastLocation_);
+                    return std::get<bool>(value.storage());
+                }))
+                {
+                    const auto action=debugger_->pause(debugSnapshot(),lastDebugPoint_);
+                    if(action==DebugAction::Stop||action==DebugAction::Restart)
+                    {
+                        halted_=true;debuggerStop_=action==DebugAction::Stop;
+                        if(action==DebugAction::Stop)
+                        {frames_.clear();stack_.discardTo(0,lastLocation_);heap_.clear();}
+                        break;
+                    }
                 }
             }
-            const Instruction& instruction=bytecode_->instructions[frame.instructionPointer++];
-            lastLocation_=location(instruction);execute(instruction);
+            ++frame.instructionPointer;
+            execute(instruction,currentInstructionLocation_);
         }
     }
     catch(const RuntimeError& error)
     {
-        halted_=true;RuntimeError contextual(error.description()+executionContextSuffix(options_.executionContextId),error.location());
+        halted_=true;lastLocation_=error.location();
+        RuntimeError contextual(error.description()+executionContextSuffix(options_.executionContextId),error.location());
         if(debugger_)
         {
             auto snapshot=debugSnapshot(contextual.description());snapshot.state=DebuggerState::Exception;
@@ -953,6 +982,7 @@ RuntimeValue VirtualMachine::run()
     }
     catch(const std::exception& error)
     {
+        lastLocation_=currentInstructionLocation_;
         halted_=true;RuntimeError wrapped(std::string("VM runtime failure: ")+error.what()+
             executionContextSuffix(options_.executionContextId),lastLocation_);
         if(debugger_)
@@ -963,6 +993,7 @@ RuntimeValue VirtualMachine::run()
         else {frames_.clear();stack_.discardTo(0,lastLocation_);heap_.clear();}
         throw wrapped;
     }
+    lastLocation_=currentInstructionLocation_;
     if(bytecode_->mmEnabled&&!debuggerStop_)collectGarbage(lastLocation_);
     if(debugger_&&!debugger_->restartRequested()&&!debuggerStop_)debugger_->setState(DebuggerState::Terminated);
     return result_;

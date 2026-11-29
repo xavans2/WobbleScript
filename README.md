@@ -85,6 +85,27 @@ independent VM contexts over shared immutable bytecode. Each context owns its
 globals and memory; this does not add a WobbleScript `Threading` namespace or
 shared objects. See the [concurrency design and benchmark](VM/CONCURRENCY.md).
 
+## Language benchmark
+
+This local benchmark compares WobbleScript with 13 other languages on one
+250,000-iteration integer workload. Each result is the median of five runs on
+an Intel Mac; process startup is included and compilation is excluded. On this
+workload, WobbleScript now takes 0.47 s, down from 3.29 s before the VM
+optimizations (about 7× faster). C takes 0.0072 s on the same workload. These
+numbers describe this workload and machine, not overall language performance.
+
+![Runtime comparison chart](benchmarks/results/runtime.svg)
+
+Peak resident memory is shown separately. It includes each runtime's baseline
+memory use and does not measure allocation-heavy programs.
+
+![Peak memory comparison chart](benchmarks/results/memory.svg)
+
+The 24-language comparison is incomplete: 11 toolchains were not available or
+could not be built on this Intel Mac. See the [full benchmark report](benchmarks/results/README.md),
+[raw measurements](benchmarks/results/results.csv), and [reproduction script](benchmarks/run.py)
+for methodology, missing languages, and per-language results.
+
 ## VS Code and Cursor
 
 The VS Code extension provides `.wbs` syntax highlighting, snippets, IntelliSense,
