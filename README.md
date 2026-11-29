@@ -92,8 +92,8 @@ compiler diagnostics, project support, SDK selection, and commands for running,
 checking, compiling, building, debugging, and package management. It also
 contributes a WobbleScript file icon theme.
 
-The extension is packaged in the same [GitHub Actions run](https://github.com/xavans2/WobbleScript/actions/runs/46254282711):
-[download the VSIX](https://github.com/xavans2/WobbleScript/actions/runs/46254282711/artifacts/15307118058),
+The extension was packaged separately by [GitHub Actions](https://github.com/xavans2/WobbleScript/actions/runs/46254794914):
+[download the VSIX](https://github.com/xavans2/WobbleScript/actions/runs/46254794914/artifacts/15307667051),
 then install it using **Extensions: Install from VSIX...**. It is not currently
 published on the Visual Studio Marketplace. For local development, open
 [`EditorSupport/vscode`](EditorSupport/vscode/README.md) in VS Code, run `npm ci`,
