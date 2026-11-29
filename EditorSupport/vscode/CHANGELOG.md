@@ -1,5 +1,10 @@
 # Changelog
 
+## 26.0.4
+
+- Scale Wm drawing coordinates to the full window output when the window is resized or enters fullscreen/borderless mode.
+- Make borderless mode cover the active display and restore the prior windowed size and position when returning to windowed mode.
+
 ## 26.0.3
 
 - Updated the extension package to match WobbleScript 26.0.3.

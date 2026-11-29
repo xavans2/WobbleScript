@@ -6,4 +6,10 @@ WBC serialization is explicitly little-endian with fixed-width fields and a file
 
 Wm depends on the optional SDL2 backend for desktop windows. Builds without SDL2 retain the injectable/no-device backend, and `wobble doctor` reports this. No OS window abstraction backend for Win32/Cocoa/X11/Wayland is implemented directly.
 
+`Wm.Open(width, height)` defines the logical drawing size. SDL scales Wm drawing
+to fill the resized window or active display, stretching width and height
+independently when their aspect ratios differ. Borderless mode covers the
+window's active display; switching back to windowed mode restores its previous
+size and position.
+
 SDK packages are CPack ZIP archives on Windows/macOS and TGZ on Linux. Unsigned/unnotarized status is explicit. Project outputs are WBC bytecode, not a native standalone application. Build artifacts need a compatible WobbleScript CLI/WVM to execute.

@@ -5,8 +5,8 @@ The project includes a native C++20 compiler, a bytecode format and virtual
 machine, a package manager, a command-line debugger, and editor support for
 Visual Studio Code and Cursor.
 
-The current version is **26.0.3**, using the `year.major.minor` scheme: 2026,
-major version 0, minor release 3. WobbleScript is under active development, so
+The current version is **26.0.4**, using the `year.major.minor` scheme: 2026,
+major version 0, minor release 4. WobbleScript is under active development, so
 language and tool behavior may change between releases.
 
 ## Download the SDK
@@ -117,6 +117,10 @@ for commands, configuration, and security details.
 without SDL2 still provide the compiler and VM, but cannot open desktop windows
 or receive physical device events. Check `wobble doctor` and see the
 [platform notes](Documentation/PLATFORMS.md) for build dependencies and limits.
+Wm drawing uses the `Wm.Open(width, height)` dimensions as its logical canvas
+and stretches it to fill the window as the user resizes it. Fullscreen and
+borderless modes fill the active display; returning to windowed mode restores
+the previous window size and position.
 
 GPU compute is exposed as a C++ API, not as a WobbleScript rendering system.
 The [Compute RHI](Library/Gpu/ComputeRHI.hpp) provides buffers, compute kernels,

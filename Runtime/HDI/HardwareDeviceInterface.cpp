@@ -46,22 +46,58 @@ public:
             if (!renderer_) renderer_ = SDL_CreateRenderer(window_, -1, SDL_RENDERER_SOFTWARE);
             if (!renderer_) return false;
         }
+        if (windowMode_ != Windowed)
+        {
+            if (SDL_SetWindowFullscreen(window_, 0) != 0) return false;
+            SDL_SetWindowBordered(window_, SDL_TRUE);
+            windowMode_ = Windowed;
+        }
         SDL_SetWindowSize(window_, width, height);
         SDL_SetWindowTitle(window_, "WobbleScript");
         SDL_ShowWindow(window_);
+        logicalWidth_ = width;
+        logicalHeight_ = height;
         windowOpen_ = true;
-        return true;
+        rememberWindowedBounds();
+        return updateRendererScale();
     }
 
     bool setWindowMode(const std::int32_t mode) override
     {
         if (!windowOpen_ || !window_ || mode < 0 || mode > 2) return false;
-        if (mode == 0)
-            return SDL_SetWindowFullscreen(window_, SDL_WINDOW_FULLSCREEN_DESKTOP) == 0;
+        if (mode == Windowed)
+        {
+            if (windowMode_ != Windowed && SDL_SetWindowFullscreen(window_, 0) != 0) return false;
+            SDL_SetWindowBordered(window_, SDL_TRUE);
+            windowMode_ = Windowed;
+            SDL_SetWindowSize(window_, windowedWidth_, windowedHeight_);
+            SDL_SetWindowPosition(window_, windowedX_, windowedY_);
+            return updateRendererScale();
+        }
+
+        if (windowMode_ == Windowed) rememberWindowedBounds();
+        if (mode == Fullscreen)
+        {
+            if (SDL_SetWindowFullscreen(window_, SDL_WINDOW_FULLSCREEN_DESKTOP) != 0) return false;
+            windowMode_ = Fullscreen;
+            return updateRendererScale();
+        }
+
+        const int displayIndex = SDL_GetWindowDisplayIndex(window_);
+        if (displayIndex < 0) return false;
+        SDL_Rect displayBounds{};
+        if (SDL_GetDisplayBounds(displayIndex, &displayBounds) != 0)
+        {
+            SDL_DisplayMode displayMode{};
+            if (SDL_GetCurrentDisplayMode(displayIndex, &displayMode) != 0) return false;
+            displayBounds = {0, 0, displayMode.w, displayMode.h};
+        }
         if (SDL_SetWindowFullscreen(window_, 0) != 0) return false;
-        SDL_SetWindowBordered(window_, mode == 1 ? SDL_FALSE : SDL_TRUE);
-        if (mode == 1) SDL_SetWindowPosition(window_, 0, 0);
-        return true;
+        windowMode_ = Borderless;
+        SDL_SetWindowBordered(window_, SDL_FALSE);
+        SDL_SetWindowPosition(window_, displayBounds.x, displayBounds.y);
+        SDL_SetWindowSize(window_, displayBounds.w, displayBounds.h);
+        return updateRendererScale();
     }
 
     bool clearWindow(const std::int32_t red, const std::int32_t green, const std::int32_t blue) override
@@ -82,7 +118,12 @@ public:
         return SDL_RenderFillRect(renderer_, &rect) == 0;
     }
 
-    void presentWindow() override { if (renderer_) SDL_RenderPresent(renderer_); }
+    void presentWindow() override
+    {
+        if (!renderer_) return;
+        updateRendererScale();
+        SDL_RenderPresent(renderer_);
+    }
     void delay(const std::int32_t milliseconds) override
     { if (milliseconds > 0) SDL_Delay(static_cast<Uint32>(milliseconds)); }
 
@@ -118,6 +159,36 @@ public:
 
 private:
     static bool validColor(const std::int32_t value) { return value >= 0 && value <= 255; }
+    static constexpr std::int32_t Fullscreen = 0;
+    static constexpr std::int32_t Borderless = 1;
+    static constexpr std::int32_t Windowed = 2;
+
+    void rememberWindowedBounds()
+    {
+        if (!window_ || windowMode_ != Windowed) return;
+        SDL_GetWindowPosition(window_, &windowedX_, &windowedY_);
+        SDL_GetWindowSize(window_, &windowedWidth_, &windowedHeight_);
+        if (windowedWidth_ <= 0) windowedWidth_ = logicalWidth_;
+        if (windowedHeight_ <= 0) windowedHeight_ = logicalHeight_;
+    }
+
+    bool updateRendererScale()
+    {
+        if (!renderer_ || logicalWidth_ <= 0 || logicalHeight_ <= 0) return false;
+        int outputWidth = 0;
+        int outputHeight = 0;
+        if (SDL_GetRendererOutputSize(renderer_, &outputWidth, &outputHeight) != 0) return false;
+        if (outputWidth <= 0 || outputHeight <= 0) return true;
+        // Scale axes independently so resizes fill the output without letterboxing.
+        const float scaleX = static_cast<float>(outputWidth) / static_cast<float>(logicalWidth_);
+        const float scaleY = static_cast<float>(outputHeight) / static_cast<float>(logicalHeight_);
+        if (scaleX == rendererScaleX_ && scaleY == rendererScaleY_) return true;
+        if (SDL_RenderSetScale(renderer_, scaleX, scaleY) != 0) return false;
+        rendererScaleX_ = scaleX;
+        rendererScaleY_ = scaleY;
+        return true;
+    }
+
     struct Controller
     {
         SDL_GameController* handle = nullptr;
@@ -179,10 +250,19 @@ private:
         {
             if (windowOpen_) { windowOpen_ = false; snapshot.quitRequested = true; }
         }
-        else if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE)
+        else if (event.type == SDL_WINDOWEVENT && window_ &&
+                 event.window.windowID == SDL_GetWindowID(window_))
         {
-            if (windowOpen_ && window_ && event.window.windowID == SDL_GetWindowID(window_))
+            if (event.window.event == SDL_WINDOWEVENT_CLOSE)
             { windowOpen_ = false; snapshot.quitRequested = true; }
+            else if (event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
+                     event.window.event == SDL_WINDOWEVENT_RESIZED)
+            {
+                if (windowMode_ == Windowed) rememberWindowedBounds();
+                updateRendererScale();
+            }
+            else if (event.window.event == SDL_WINDOWEVENT_MOVED && windowMode_ == Windowed)
+                rememberWindowedBounds();
         }
         else if (event.type == SDL_KEYDOWN && !event.key.repeat)
             snapshot.inputEvents.push_back(static_cast<std::int32_t>(event.key.keysym.scancode));
@@ -243,6 +323,15 @@ private:
     bool windowOpen_ = false;
     SDL_Window* window_ = nullptr;
     SDL_Renderer* renderer_ = nullptr;
+    std::int32_t logicalWidth_ = 0;
+    std::int32_t logicalHeight_ = 0;
+    std::int32_t windowMode_ = Windowed;
+    int windowedX_ = SDL_WINDOWPOS_CENTERED;
+    int windowedY_ = SDL_WINDOWPOS_CENTERED;
+    int windowedWidth_ = 640;
+    int windowedHeight_ = 480;
+    float rendererScaleX_ = 0.0F;
+    float rendererScaleY_ = 0.0F;
     std::vector<Controller> controllers_;
     InputSnapshot pending_;
 };
