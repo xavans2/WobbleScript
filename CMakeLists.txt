@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/version.txt" WOBBLESCRIPT_VERSION LIMIT_COUNT 1)
 if(NOT WOBBLESCRIPT_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
-    message(FATAL_ERROR "VERSION must contain a semantic version such as 26.0.2")
+    message(FATAL_ERROR "VERSION must contain a semantic version such as 26.0.3")
 endif()
 project(WobbleScript VERSION "${WOBBLESCRIPT_VERSION}" LANGUAGES CXX)
 

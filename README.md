@@ -5,8 +5,8 @@ The project includes a native C++20 compiler, a bytecode format and virtual
 machine, a package manager, a command-line debugger, and editor support for
 Visual Studio Code and Cursor.
 
-The current version is **26.0.2**, using the `year.major.minor` scheme: 2026,
-major version 0, minor release 2. WobbleScript is under active development, so
+The current version is **26.0.3**, using the `year.major.minor` scheme: 2026,
+major version 0, minor release 3. WobbleScript is under active development, so
 language and tool behavior may change between releases.
 
 ## Download the SDK
