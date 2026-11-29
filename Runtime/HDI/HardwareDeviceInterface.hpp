@@ -31,7 +31,7 @@ class HardwareDeviceInterface
 public:
     virtual ~HardwareDeviceInterface() = default;
 
-    [[nodiscard]] virtual bool available() const noexcept = 0;
+    [[nodiscard]] virtual bool available() = 0;
     [[nodiscard]] virtual bool hasWindow() const noexcept = 0;
     [[nodiscard]] virtual bool openWindow(std::int32_t width, std::int32_t height) = 0;
     [[nodiscard]] virtual bool setWindowMode(std::int32_t mode) = 0;

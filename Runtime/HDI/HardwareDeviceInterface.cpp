@@ -29,10 +29,7 @@ public:
         if (initialized_) SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS);
     }
 
-    bool available() const noexcept override
-    {
-        return enabled_ && initialized_ && initSucceeded_;
-    }
+    bool available() override { return enabled_ && initialize(); }
 
     bool hasWindow() const noexcept override { return windowOpen_; }
 
@@ -133,7 +130,11 @@ private:
         if (initialized_) return initSucceeded_;
         initialized_ = true;
         initSucceeded_ = SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) == 0;
-        if (!initSucceeded_) return false;
+        if (!initSucceeded_)
+        {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Could not initialize the SDL HDI: %s", SDL_GetError());
+            return false;
+        }
         SDL_GameControllerEventState(SDL_ENABLE);
         for (int device = 0; device < SDL_NumJoysticks(); ++device) openController(device);
         return true;

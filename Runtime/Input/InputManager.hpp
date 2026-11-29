@@ -28,7 +28,7 @@ public:
     [[nodiscard]] float stickX(std::int32_t stickId) const;
     [[nodiscard]] float stickY(std::int32_t stickId) const;
     [[nodiscard]] std::int32_t waitForInput();
-    [[nodiscard]] bool available() const noexcept;
+    [[nodiscard]] bool available();
     [[nodiscard]] static bool windowBackendAvailable() noexcept;
     [[nodiscard]] bool isWindowOpen() const noexcept;
     [[nodiscard]] bool takeQuitEvent() noexcept;

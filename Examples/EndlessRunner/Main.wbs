@@ -9,27 +9,34 @@ namespace Main
         {
             if (!Wm.isAvailable)
             {
-                print("Wm/HDI is unavailable. Build with SDL2 to run the game.");
+                print("Wm/HDI is unavailable. Check SDL2 and the active desktop session.");
             }
             else
             {
                 Wm.Open(640, 400).Mode<Windowed>();
 
-                int groundY = 320;
-                int playerX = 88;
-                int playerY = 270;
-                int playerWidth = 34;
-                int playerHeight = 50;
-                int jumpVelocity = 0;
-                int obstacleX = 640;
-                int obstacleWidth = 26;
-                int obstacleHeight = 46;
-                int obstacleSpeed = 6;
-                int cloudX = 32;
-                int cloudX2 = 370;
-                int roadMarkX = 0;
+                int groundY = 350;
+                int birdX = 128;
+                int birdY = 176;
+                int birdWidth = 34;
+                int birdHeight = 26;
+                int birdVelocity = 0;
+                int pipeWidth = 58;
+                int gapHeight = 136;
+                int pipeSpeed = 4;
+                int pipe1X = 680;
+                int pipe1Gap = 100;
+                int pipe2X = 1030;
+                int pipe2Gap = 172;
+                int cloudX = 42;
+                int cloudX2 = 360;
+                int floorOffset = 0;
                 int score = 0;
                 int scorePip = 0;
+                int wingY = 0;
+                bool scoredPipe1 = false;
+                bool scoredPipe2 = false;
+                bool started = false;
                 bool gameOver = false;
 
                 while (Wm.isOpen)
@@ -38,147 +45,216 @@ namespace Main
 
                     if (!gameOver)
                     {
-                        if (key(KeyCode.Space).wasPressedThisFrame && jumpVelocity == 0 && playerY == 270)
+                        if (key(KeyCode.Space).wasPressedThisFrame)
                         {
-                            jumpVelocity = -14;
-                        }
-
-                        if (jumpVelocity != 0 || playerY < 270)
-                        {
-                            playerY = playerY + jumpVelocity;
-                            jumpVelocity = jumpVelocity + 1;
-                            if (jumpVelocity > 8)
+                            if (!started)
                             {
-                                jumpVelocity = 8;
+                                started = true;
                             }
-                            if (playerY >= 270)
+                            birdVelocity = -10;
+                        }
+
+                        if (started)
+                        {
+                            birdVelocity = birdVelocity + 1;
+                            if (birdVelocity > 7)
                             {
-                                playerY = 270;
-                                jumpVelocity = 0;
+                                birdVelocity = 7;
                             }
-                        }
+                            birdY = birdY + birdVelocity;
 
-                        obstacleX = obstacleX - obstacleSpeed;
-                        if (obstacleX < -obstacleWidth)
-                        {
-                            obstacleX = 640;
-                            score = score + 1;
-                            if (score % 5 == 0 && obstacleSpeed < 12)
+                            pipe1X = pipe1X - pipeSpeed;
+                            pipe2X = pipe2X - pipeSpeed;
+                            cloudX = cloudX - 1;
+                            cloudX2 = cloudX2 - 2;
+                            floorOffset = floorOffset - pipeSpeed;
+
+                            if (cloudX < -90)
                             {
-                                obstacleSpeed = obstacleSpeed + 1;
+                                cloudX = 650;
                             }
-                        }
+                            if (cloudX2 < -100)
+                            {
+                                cloudX2 = 680;
+                            }
+                            if (floorOffset < -48)
+                            {
+                                floorOffset = floorOffset + 48;
+                            }
 
-                        cloudX = cloudX - 1;
-                        cloudX2 = cloudX2 - 2;
-                        if (cloudX < -90)
-                        {
-                            cloudX = 650;
-                        }
-                        if (cloudX2 < -100)
-                        {
-                            cloudX2 = 680;
-                        }
-                        roadMarkX = roadMarkX - obstacleSpeed;
-                        if (roadMarkX < -70)
-                        {
-                            roadMarkX = roadMarkX + 140;
-                        }
+                            if (!scoredPipe1 && pipe1X + pipeWidth < birdX)
+                            {
+                                score = score + 1;
+                                scoredPipe1 = true;
+                            }
+                            if (!scoredPipe2 && pipe2X + pipeWidth < birdX)
+                            {
+                                score = score + 1;
+                                scoredPipe2 = true;
+                            }
 
-                        if (obstacleX < playerX + playerWidth && obstacleX + obstacleWidth > playerX && playerY + playerHeight > groundY - obstacleHeight && playerY < groundY)
-                        {
-                            gameOver = true;
-                            print("Game over! Score:", score, "Press Space to restart.");
+                            if (pipe1X < -pipeWidth)
+                            {
+                                pipe1X = pipe2X + 330;
+                                pipe1Gap = 96 + score % 5 * 23;
+                                scoredPipe1 = false;
+                            }
+                            if (pipe2X < -pipeWidth)
+                            {
+                                pipe2X = pipe1X + 330;
+                                pipe2Gap = 108 + score % 5 * 21;
+                                scoredPipe2 = false;
+                            }
+
+                            if (birdY < 0 || birdY + birdHeight > groundY)
+                            {
+                                gameOver = true;
+                            }
+                            if (pipe1X + pipeWidth > birdX && pipe1X < birdX + birdWidth && (birdY < pipe1Gap || birdY + birdHeight > pipe1Gap + gapHeight))
+                            {
+                                gameOver = true;
+                            }
+                            if (pipe2X + pipeWidth > birdX && pipe2X < birdX + birdWidth && (birdY < pipe2Gap || birdY + birdHeight > pipe2Gap + gapHeight))
+                            {
+                                gameOver = true;
+                            }
+                            if (gameOver)
+                            {
+                                print("Game over! Score:", score, "Press Space to restart.");
+                            }
                         }
                     }
                     else if (key(KeyCode.Space).wasPressedThisFrame)
                     {
-                        playerY = 270;
-                        jumpVelocity = 0;
-                        obstacleX = 640;
-                        obstacleSpeed = 6;
+                        birdY = 176;
+                        birdVelocity = -10;
+                        pipe1X = 680;
+                        pipe1Gap = 100;
+                        pipe2X = 1030;
+                        pipe2Gap = 172;
                         score = 0;
+                        scoredPipe1 = false;
+                        scoredPipe2 = false;
+                        started = true;
                         gameOver = false;
                     }
 
-                    // Sky, sun, soft clouds, and a distant city skyline.
-                    Wm.Clear(145, 213, 240);
-                    Wm.FillRect(510, 42, 54, 54, 255, 218, 105);
-                    Wm.FillRect(520, 52, 34, 34, 255, 232, 155);
+                    // Bright sky, sun, drifting clouds, and distant buildings.
+                    Wm.Clear(139, 211, 241);
+                    Wm.FillRect(514, 38, 58, 58, 255, 210, 92);
+                    Wm.FillRect(524, 48, 38, 38, 255, 231, 146);
 
-                    Wm.FillRect(cloudX, 68, 72, 18, 245, 250, 252);
-                    Wm.FillRect(cloudX + 14, 54, 38, 28, 245, 250, 252);
-                    Wm.FillRect(cloudX + 44, 61, 34, 22, 245, 250, 252);
-                    Wm.FillRect(cloudX2, 116, 58, 15, 235, 246, 250);
-                    Wm.FillRect(cloudX2 + 12, 105, 32, 22, 235, 246, 250);
-                    Wm.FillRect(cloudX2 + 37, 111, 29, 17, 235, 246, 250);
+                    Wm.FillRect(cloudX, 72, 76, 19, 248, 251, 252);
+                    Wm.FillRect(cloudX + 16, 56, 38, 31, 248, 251, 252);
+                    Wm.FillRect(cloudX + 47, 63, 36, 23, 248, 251, 252);
+                    Wm.FillRect(cloudX2, 128, 62, 16, 235, 246, 250);
+                    Wm.FillRect(cloudX2 + 13, 116, 36, 24, 235, 246, 250);
+                    Wm.FillRect(cloudX2 + 40, 121, 33, 18, 235, 246, 250);
 
-                    Wm.FillRect(0, 230, 640, 50, 115, 184, 191);
-                    Wm.FillRect(0, 250, 640, 30, 99, 169, 180);
-                    Wm.FillRect(16, 214, 38, 66, 122, 174, 188);
-                    Wm.FillRect(62, 228, 52, 52, 108, 162, 178);
-                    Wm.FillRect(124, 202, 44, 78, 122, 174, 188);
-                    Wm.FillRect(178, 220, 60, 60, 108, 162, 178);
-                    Wm.FillRect(250, 208, 42, 72, 122, 174, 188);
-                    Wm.FillRect(302, 226, 54, 54, 108, 162, 178);
-                    Wm.FillRect(370, 198, 48, 82, 122, 174, 188);
-                    Wm.FillRect(428, 220, 64, 60, 108, 162, 178);
-                    Wm.FillRect(504, 208, 50, 72, 122, 174, 188);
-                    Wm.FillRect(564, 225, 60, 55, 108, 162, 178);
+                    Wm.FillRect(0, 235, 640, 62, 111, 178, 188);
+                    Wm.FillRect(0, 260, 640, 37, 96, 160, 174);
+                    Wm.FillRect(20, 215, 42, 82, 117, 169, 184);
+                    Wm.FillRect(70, 230, 54, 67, 102, 153, 169);
+                    Wm.FillRect(134, 205, 48, 92, 117, 169, 184);
+                    Wm.FillRect(191, 224, 62, 73, 102, 153, 169);
+                    Wm.FillRect(263, 214, 46, 83, 117, 169, 184);
+                    Wm.FillRect(318, 232, 58, 65, 102, 153, 169);
+                    Wm.FillRect(386, 202, 52, 95, 117, 169, 184);
+                    Wm.FillRect(447, 225, 64, 72, 102, 153, 169);
+                    Wm.FillRect(522, 211, 48, 86, 117, 169, 184);
+                    Wm.FillRect(580, 229, 60, 68, 102, 153, 169);
 
-                    // Grass verge and a road with scrolling lane markers.
-                    Wm.FillRect(0, 280, 640, 40, 91, 177, 94);
-                    Wm.FillRect(0, 280, 640, 7, 132, 205, 105);
-                    Wm.FillRect(0, groundY, 640, 80, 54, 62, 76);
-                    Wm.FillRect(0, groundY, 640, 5, 218, 224, 220);
-                    Wm.FillRect(roadMarkX, 358, 58, 7, 241, 207, 112);
-                    Wm.FillRect(roadMarkX + 140, 358, 58, 7, 241, 207, 112);
-                    Wm.FillRect(roadMarkX + 280, 358, 58, 7, 241, 207, 112);
-                    Wm.FillRect(roadMarkX + 420, 358, 58, 7, 241, 207, 112);
-                    Wm.FillRect(roadMarkX + 560, 358, 58, 7, 241, 207, 112);
+                    // Draw each pipe with a deep outline, bright body, highlights, and lips.
+                    Wm.FillRect(pipe1X - 4, 0, pipeWidth + 8, pipe1Gap, 34, 112, 67);
+                    Wm.FillRect(pipe1X, 0, pipeWidth, pipe1Gap - 3, 72, 190, 91);
+                    Wm.FillRect(pipe1X + 10, 0, 8, pipe1Gap - 3, 117, 219, 120);
+                    Wm.FillRect(pipe1X - 7, pipe1Gap - 15, pipeWidth + 14, 15, 34, 112, 67);
+                    Wm.FillRect(pipe1X - 3, pipe1Gap - 12, pipeWidth + 6, 9, 83, 204, 99);
+                    Wm.FillRect(pipe1X - 4, pipe1Gap + gapHeight, pipeWidth + 8, groundY - pipe1Gap - gapHeight, 34, 112, 67);
+                    Wm.FillRect(pipe1X, pipe1Gap + gapHeight + 3, pipeWidth, groundY - pipe1Gap - gapHeight - 3, 72, 190, 91);
+                    Wm.FillRect(pipe1X + 10, pipe1Gap + gapHeight + 3, 8, groundY - pipe1Gap - gapHeight - 3, 117, 219, 120);
+                    Wm.FillRect(pipe1X - 7, pipe1Gap + gapHeight, pipeWidth + 14, 15, 34, 112, 67);
+                    Wm.FillRect(pipe1X - 3, pipe1Gap + gapHeight + 3, pipeWidth + 6, 9, 83, 204, 99);
 
-                    // Score panel and a compact score meter.
-                    Wm.FillRect(16, 14, 190, 48, 43, 62, 83);
-                    Wm.FillRect(22, 20, 178, 4, 101, 126, 145);
-                    Wm.FillRect(22, 30, 144, 18, 27, 42, 57);
+                    Wm.FillRect(pipe2X - 4, 0, pipeWidth + 8, pipe2Gap, 34, 112, 67);
+                    Wm.FillRect(pipe2X, 0, pipeWidth, pipe2Gap - 3, 72, 190, 91);
+                    Wm.FillRect(pipe2X + 10, 0, 8, pipe2Gap - 3, 117, 219, 120);
+                    Wm.FillRect(pipe2X - 7, pipe2Gap - 15, pipeWidth + 14, 15, 34, 112, 67);
+                    Wm.FillRect(pipe2X - 3, pipe2Gap - 12, pipeWidth + 6, 9, 83, 204, 99);
+                    Wm.FillRect(pipe2X - 4, pipe2Gap + gapHeight, pipeWidth + 8, groundY - pipe2Gap - gapHeight, 34, 112, 67);
+                    Wm.FillRect(pipe2X, pipe2Gap + gapHeight + 3, pipeWidth, groundY - pipe2Gap - gapHeight - 3, 72, 190, 91);
+                    Wm.FillRect(pipe2X + 10, pipe2Gap + gapHeight + 3, 8, groundY - pipe2Gap - gapHeight - 3, 117, 219, 120);
+                    Wm.FillRect(pipe2X - 7, pipe2Gap + gapHeight, pipeWidth + 14, 15, 34, 112, 67);
+                    Wm.FillRect(pipe2X - 3, pipe2Gap + gapHeight + 3, pipeWidth + 6, 9, 83, 204, 99);
+
+                    // Ground strip and scrolling dashes keep the motion readable.
+                    Wm.FillRect(0, groundY, 640, 50, 72, 157, 78);
+                    Wm.FillRect(0, groundY, 640, 7, 139, 205, 96);
+                    Wm.FillRect(0, groundY + 7, 640, 43, 101, 75, 59);
+                    Wm.FillRect(floorOffset, groundY + 17, 30, 5, 126, 94, 70);
+                    Wm.FillRect(floorOffset + 48, groundY + 17, 30, 5, 126, 94, 70);
+                    Wm.FillRect(floorOffset + 96, groundY + 17, 30, 5, 126, 94, 70);
+                    Wm.FillRect(floorOffset + 144, groundY + 17, 30, 5, 126, 94, 70);
+                    Wm.FillRect(floorOffset + 192, groundY + 17, 30, 5, 126, 94, 70);
+                    Wm.FillRect(floorOffset + 240, groundY + 17, 30, 5, 126, 94, 70);
+                    Wm.FillRect(floorOffset + 288, groundY + 17, 30, 5, 126, 94, 70);
+                    Wm.FillRect(floorOffset + 336, groundY + 17, 30, 5, 126, 94, 70);
+                    Wm.FillRect(floorOffset + 384, groundY + 17, 30, 5, 126, 94, 70);
+                    Wm.FillRect(floorOffset + 432, groundY + 17, 30, 5, 126, 94, 70);
+                    Wm.FillRect(floorOffset + 480, groundY + 17, 30, 5, 126, 94, 70);
+                    Wm.FillRect(floorOffset + 528, groundY + 17, 30, 5, 126, 94, 70);
+                    Wm.FillRect(floorOffset + 576, groundY + 17, 30, 5, 126, 94, 70);
+
+                    // Score card and the bird's pixel-art face.
+                    Wm.FillRect(16, 14, 142, 48, 43, 62, 83);
+                    Wm.FillRect(24, 22, 126, 6, 101, 126, 145);
+                    Wm.FillRect(24, 34, 126, 16, 27, 42, 57);
                     if (score > 0)
                     {
-                        Wm.FillRect(26, 34, (score % 50 + 1) * 2, 10, 255, 211, 92);
+                        Wm.FillRect(28, 38, (score % 50 + 1) * 2, 8, 255, 211, 92);
                     }
                     scorePip = 0;
                     while (scorePip < score % 10)
                     {
-                        Wm.FillRect(22 + scorePip * 17, 52, 10, 5, 255, 211, 92);
+                        Wm.FillRect(24 + scorePip * 13, 54, 8, 4, 255, 211, 92);
                         scorePip = scorePip + 1;
                     }
 
-                    // Player shadow and layered pixel character.
-                    Wm.FillRect(playerX + 3, groundY + 8, 32, 5, 42, 49, 58);
-                    Wm.FillRect(playerX - 2, playerY + 10, playerWidth + 4, playerHeight - 8, 88, 54, 48);
-                    Wm.FillRect(playerX, playerY + 8, playerWidth, playerHeight - 10, 239, 119, 70);
-                    Wm.FillRect(playerX + 7, playerY, 21, 20, 255, 194, 128);
-                    Wm.FillRect(playerX + 20, playerY + 6, 4, 5, 44, 49, 54);
-                    Wm.FillRect(playerX + 4, playerY + 24, 25, 5, 255, 174, 108);
-                    Wm.FillRect(playerX - 3, playerY + 40, 17, 10, 54, 62, 77);
-                    Wm.FillRect(playerX + 17, playerY + 40, 20, 10, 54, 62, 77);
+                    wingY = birdY + 13;
+                    if (birdVelocity < 0)
+                    {
+                        wingY = birdY + 8;
+                    }
+                    else if (birdVelocity > 4)
+                    {
+                        wingY = birdY + 16;
+                    }
+                    Wm.FillRect(birdX + 3, birdY + 7, birdWidth, birdHeight - 5, 158, 94, 42);
+                    Wm.FillRect(birdX, birdY + 4, birdWidth, birdHeight - 8, 255, 190, 61);
+                    Wm.FillRect(birdX + 7, birdY, 22, 19, 255, 214, 91);
+                    Wm.FillRect(birdX + 7, wingY, 17, 10, 237, 143, 47);
+                    Wm.FillRect(birdX + 23, birdY + 7, 5, 7, 255, 255, 239);
+                    Wm.FillRect(birdX + 25, birdY + 9, 2, 3, 40, 49, 62);
+                    Wm.FillRect(birdX + 30, birdY + 13, 12, 7, 241, 103, 54);
+                    Wm.FillRect(birdX + 32, birdY + 15, 8, 2, 255, 193, 82);
 
-                    // A bright cactus obstacle with a dark outline.
-                    Wm.FillRect(obstacleX - 3, groundY - obstacleHeight - 3, obstacleWidth + 6, obstacleHeight + 3, 43, 77, 57);
-                    Wm.FillRect(obstacleX + 5, groundY - obstacleHeight + 3, 16, obstacleHeight - 3, 68, 161, 91);
-                    Wm.FillRect(obstacleX, groundY - obstacleHeight + 16, 8, 13, 68, 161, 91);
-                    Wm.FillRect(obstacleX + 18, groundY - obstacleHeight + 24, 8, 13, 68, 161, 91);
-                    Wm.FillRect(obstacleX + 10, groundY - obstacleHeight + 8, 3, 29, 122, 205, 112);
-                    Wm.FillRect(obstacleX + 2, groundY - obstacleHeight + 17, 4, 3, 122, 205, 112);
-                    Wm.FillRect(obstacleX + 20, groundY - obstacleHeight + 25, 4, 3, 122, 205, 112);
-
+                    // Ready and game-over cards.
+                    if (!started && !gameOver)
+                    {
+                        Wm.FillRect(190, 126, 260, 104, 42, 62, 83);
+                        Wm.FillRect(204, 140, 232, 18, 255, 211, 92);
+                        Wm.FillRect(224, 170, 192, 8, 235, 246, 250);
+                        Wm.FillRect(244, 190, 152, 22, 72, 190, 91);
+                        Wm.FillRect(260, 197, 120, 8, 117, 219, 120);
+                    }
                     if (gameOver)
                     {
-                        Wm.FillRect(148, 126, 344, 132, 29, 43, 58);
-                        Wm.FillRect(160, 138, 320, 108, 48, 68, 83);
-                        Wm.FillRect(190, 157, 260, 10, 255, 211, 92);
-                        Wm.FillRect(210, 177, 220, 8, 231, 241, 242);
-                        Wm.FillRect(234, 201, 172, 22, 68, 161, 91);
-                        Wm.FillRect(246, 208, 148, 8, 122, 205, 112);
+                        Wm.FillRect(168, 126, 304, 132, 34, 49, 65);
+                        Wm.FillRect(180, 138, 280, 108, 51, 70, 85);
+                        Wm.FillRect(202, 156, 236, 12, 255, 211, 92);
+                        Wm.FillRect(218, 180, 204, 7, 235, 246, 250);
+                        Wm.FillRect(232, 202, 176, 22, 72, 190, 91);
+                        Wm.FillRect(246, 209, 148, 8, 117, 219, 120);
                     }
 
                     Wm.Present();

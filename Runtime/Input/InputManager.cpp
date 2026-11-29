@@ -108,7 +108,7 @@ std::int32_t InputManager::waitForInput()
     }
 }
 
-bool InputManager::available() const noexcept
+bool InputManager::available()
 { return impl_->hdi && impl_->hdi->available(); }
 
 bool InputManager::windowBackendAvailable() noexcept
